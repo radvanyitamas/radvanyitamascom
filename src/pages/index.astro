@@ -2,6 +2,8 @@
 import Layout from "../layouts/Layout.astro";
 import Navigation from "../components/Navigation.astro";
 import ContactForm from "../components/ContactForm";
+// Így hívjuk be az új Inline űrlapot
+import InlineAuditForm from "../components/forms/InlineAuditForm";
 ---
 
 <Layout title="Radványi Tamás | Digitális Növekedési Partner">
@@ -38,20 +40,8 @@ import ContactForm from "../components/ContactForm";
       </div>
 
       <div id="audit" class="w-full max-w-4xl z-10">
-        <div
-          class="glass-card p-2 rounded-3xl flex flex-col md:flex-row gap-2 shadow-2xl shadow-brand-blue/20"
-        >
-          <input
-            type="text"
-            placeholder="Add meg a jelenlegi weboldalad URL címét..."
-            class="flex-grow bg-transparent px-8 py-5 text-white outline-none font-medium"
-          />
-          <button
-            class="bg-brand-blue hover:bg-brand-light text-white font-bold px-10 py-5 rounded-2xl transition-all whitespace-nowrap"
-          >
-            Ingyenes Sebesség Audit
-          </button>
-        </div>
+        <InlineAuditForm client:load />
+
         <p
           class="text-center text-xs mt-6 text-slate-500 uppercase tracking-widest"
         >
@@ -64,7 +54,8 @@ import ContactForm from "../components/ContactForm";
       <div class="max-w-7xl mx-auto">
         <h2 class="text-4xl md:text-6xl font-bold mb-20">
           Mivel segítjük az <br /><span class="text-brand-blue"
-            >ön üzletét?</span>
+            >ön üzletét?</span
+          >
         </h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
           <div class="glass-card p-12 rounded-[3rem]">
