@@ -1,9 +1,22 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 
+/**
+ * AdminForm komponens
+ * Ez a komponens egy űrlapot jelenít meg, amelyen keresztül adminisztrátorok adhatnak hozzá új projekteket az adatbázishoz.
+ * A űrlap tartalmaz mezőket a projekt címéhez, leírásához, technológiákhoz, kép URL-jéhez, élő linkhez és kategóriához.
+ * Az űrlap elküldésekor az adatokat elmenti a Supabase adatbázisba.
+ */
 export default function AdminForm() {
   const [loading, setLoading] = useState(false);
 
+  /**
+   * Űrlap beküldésének kezelése
+   * Ez a függvény kezeli az űrlap elküldését és az adatokat a Supabase adatbázisba küldi.
+   * A technológiák mezőt vesszővel elválasztva dolgozza fel tömbbé.
+   * Ha hiba történik, akkor egy figyelmeztető üzenet jelenik meg.
+   * Sikeres beküldés esetén az űrlap visszaállításra kerül és értesítés jelenik meg.
+   */
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);

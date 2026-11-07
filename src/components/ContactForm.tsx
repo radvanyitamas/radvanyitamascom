@@ -1,8 +1,20 @@
 import React, { useState } from 'react';
 
+/**
+ * Egy kapcsolatfelvételi űrlap komponens, amely lehetővé teszi a felhasználó számára,
+ * hogy üzenetet küldjön. Tartalmaz űrlapvalidációt és állapotkezelést (sikeres/kérvényezés folyamatban/hiba).
+ */
 export default function ContactForm() {
+  /**
+   * Az űrlap státuszának kezelése: üres, betöltés, sikeres vagy hibás.
+   */
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
 
+  /**
+   * Eseménykezelő függvény az űrlap elküldésére.
+   * Megakadályozza az alapértelmezett űrlapfeltöltést,
+   * beolvassa az űrlap adatait, és elküldi a backend szervernek.
+   */
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setStatus('loading');
@@ -24,12 +36,19 @@ export default function ContactForm() {
       <div className="max-w-4xl mx-auto glass-card p-12 rounded-[3rem] relative">
         <div className="absolute -top-10 -right-10 w-32 h-32 bg-menta/20 blur-3xl rounded-full"></div>
         
-        {status === 'success' ? (
+        {
+          /**
+           * Ha az űrlap sikeresen elküldve, megjeleníti a sikeres üzenetet.
+           */
+          status === 'success' ? (
           <div className="text-center py-20">
             <h3 className="text-4xl font-bold text-white mb-4">🚀 Üzenet elküldve!</h3>
             <p className="text-slate-400 text-xl">Hamarosan kereslek a megadott e-mail címen.</p>
           </div>
         ) : (
+            /**
+             * Az űrlap mezők és gomb megjelenítése, amikor az űrlap nem sikerült vagy üres.
+             */
           <form onSubmit={handleSubmit} className="space-y-6">
             <h2 className="text-4xl font-bold mb-8">Indítsuk el a <span className="text-menta">növekedést</span>.</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -41,8 +60,15 @@ export default function ContactForm() {
               {status === 'loading' ? 'Küldés...' : 'Ingyenes Stratégiai Hívás Kérése'}
             </button>
           </form>
-        )}
+          )
+}
       </div>
     </section>
   );
+}
+
+
+
+
+          )
 }
