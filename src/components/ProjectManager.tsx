@@ -1,158 +1,324 @@
-import React, { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { useEffect, useState, type FormEvent } from "react";
+import { supabase } from "../lib/supabase";
+
+type Project = {
+  id: number;
+  title: string;
+  description: string;
+  category: string;
+  tech_stack: string[] | null;
+  live_link: string | null;
+  image_url: string | null;
+};
+
+const IMAGE_BUCKET = "project-images";
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function getImagePath(imageUrl: string | null) {
+  if (!imageUrl) return null;
+
+  const marker = `/storage/v1/object/public/${IMAGE_BUCKET}/`;
+  const pathStart = imageUrl.indexOf(marker);
+  if (pathStart < 0) return null;
+
+  try {
+    return decodeURIComponent(imageUrl.slice(pathStart + marker.length));
+  } catch (error) {
+    if (error instanceof URIError) return null;
+    throw error;
+  }
+}
 
 export default function ProjectManager() {
-  const [projects, setProjects] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-
-  // Form állapotok
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Web App');
-  const [techStack, setTechStack] = useState('');
-  const [liveLink, setLiveLink] = useState('');
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("Web App");
+  const [techStack, setTechStack] = useState("");
+  const [liveLink, setLiveLink] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    fetchProjects();
+    void fetchProjects();
   }, []);
 
   async function fetchProjects() {
-    const { data } = await supabase.from('projects').select('*').order('created_at', { ascending: false });
-    if (data) setProjects(data);
+    setLoading(true);
+    setLoadError("");
+
+    try {
+      const { data, error } = await supabase
+        .from("projects")
+        .select("id, title, description, category, tech_stack, live_link, image_url")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      setProjects((data ?? []) as Project[]);
+    } catch (error) {
+      setLoadError(`A projektek betöltése nem sikerült: ${getErrorMessage(error)}`);
+    } finally {
+      setLoading(false);
+    }
   }
 
-  const resetForm = () => {
-    setTitle(''); setDescription(''); setCategory('Web App');
-    setTechStack(''); setLiveLink(''); setImageFile(null);
+  function resetForm() {
     setEditingId(null);
-    const fileInput = document.getElementById('file-upload') as HTMLInputElement;
-    if (fileInput) fileInput.value = '';
-  };
+    setTitle("");
+    setDescription("");
+    setCategory("Web App");
+    setTechStack("");
+    setLiveLink("");
+    setImageFile(null);
+    setErrorMessage("");
+    setSuccessMessage("");
+    const fileInput = document.querySelector<HTMLInputElement>("#project-image");
+    if (fileInput) fileInput.value = "";
+  }
 
-  const handleEdit = (p: any) => {
-    setEditingId(p.id);
-    setTitle(p.title);
-    setDescription(p.description);
-    setCategory(p.category);
-    setTechStack(p.tech_stack.join(', '));
-    setLiveLink(p.live_link || '');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  function startEditing(project: Project) {
+    setEditingId(project.id);
+    setTitle(project.title);
+    setDescription(project.description);
+    setCategory(project.category);
+    setTechStack(project.tech_stack?.join(", ") ?? "");
+    setLiveLink(project.live_link ?? "");
+    setImageFile(null);
+    setErrorMessage("");
+    setSuccessMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
-  const handleDelete = async (id: number, imageUrl: string) => {
-    if (!confirm('Biztosan törölni akarod ezt a projektet?')) return;
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
 
-    // 1. Kép törlése a Storage-ból
-    if (imageUrl) {
-      const fileName = imageUrl.split('/').pop();
-      if (fileName) {
-        await supabase.storage.from('project-images').remove([fileName]);
+    let uploadedPath: string | null = null;
+    let completionMessage = "";
+    let nextImageUrl =
+      projects.find((project) => project.id === editingId)?.image_url ?? "";
+
+    try {
+      if (imageFile) {
+        if (!["image/jpeg", "image/png", "image/webp"].includes(imageFile.type)) {
+          throw new Error("Csak JPG, PNG vagy WebP formátumú kép tölthető fel.");
+        }
+        if (imageFile.size > MAX_IMAGE_SIZE) {
+          throw new Error("A kép mérete legfeljebb 5 MB lehet.");
+        }
+
+        const extension = imageFile.type === "image/jpeg" ? "jpg" : imageFile.type.split("/")[1];
+        uploadedPath = `${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage
+          .from(IMAGE_BUCKET)
+          .upload(uploadedPath, imageFile, {
+            contentType: imageFile.type,
+            upsert: false,
+          });
+        if (uploadError) throw uploadError;
+
+        nextImageUrl = supabase.storage
+          .from(IMAGE_BUCKET)
+          .getPublicUrl(uploadedPath).data.publicUrl;
       }
-    }
 
-    // 2. Sor törlése az adatbázisból
-    await supabase.from('projects').delete().eq('id', id);
-    fetchProjects();
-  };
+      const projectData = {
+        title: title.trim(),
+        description: description.trim(),
+        category,
+        live_link: liveLink.trim() || null,
+        tech_stack: techStack.split(",").map((item) => item.trim()).filter(Boolean),
+        image_url: nextImageUrl || null,
+      };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+      const result = editingId
+        ? await supabase
+            .from("projects")
+            .update(projectData)
+            .eq("id", editingId)
+            .select("id")
+            .single()
+        : await supabase.from("projects").insert(projectData).select("id").single();
 
-    let finalImageUrl = projects.find(p => p.id === editingId)?.image_url || '';
+      if (result.error) throw result.error;
 
-    // Kép feltöltése, ha van új fájl
-    if (imageFile) {
-      const fileExt = imageFile.name.split('.').pop();
-      const fileName = `${Math.random()}.${fileExt}`;
-      const { data: uploadData } = await supabase.storage.from('project-images').upload(fileName, imageFile);
-      
-      if (uploadData) {
-        const { data: urlData } = supabase.storage.from('project-images').getPublicUrl(fileName);
-        finalImageUrl = urlData.publicUrl;
+      const previousImageUrl = projects.find((project) => project.id === editingId)?.image_url;
+      if (imageFile && previousImageUrl) {
+        const previousPath = getImagePath(previousImageUrl);
+        if (previousPath) {
+          const { error: removeError } = await supabase.storage
+            .from(IMAGE_BUCKET)
+            .remove([previousPath]);
+          if (removeError) {
+            completionMessage = `A projekt mentve lett, de a régi kép törlése nem sikerült: ${removeError.message}`;
+          }
+        }
       }
+
+      if (!completionMessage) completionMessage = editingId ? "A projekt módosításai elmentve." : "A projekt hozzáadva.";
+      resetForm();
+      setSuccessMessage(completionMessage);
+      await fetchProjects();
+    } catch (error) {
+      if (uploadedPath) {
+        const { error: cleanupError } = await supabase.storage
+          .from(IMAGE_BUCKET)
+          .remove([uploadedPath]);
+        if (cleanupError) {
+          setErrorMessage(
+            `${getErrorMessage(error)} A feltöltött kép takarítása is sikertelen: ${cleanupError.message}`,
+          );
+        } else {
+          setErrorMessage(getErrorMessage(error));
+        }
+      } else {
+        setErrorMessage(getErrorMessage(error));
+      }
+    } finally {
+      setSaving(false);
     }
+  }
 
-    const projectData = {
-      title,
-      description,
-      category,
-      live_link: liveLink,
-      tech_stack: techStack.split(',').map(t => t.trim()).filter(t => t !== ""),
-      image_url: finalImageUrl
-    };
+  async function handleDelete(project: Project) {
+    if (!window.confirm(`Biztosan törlöd a(z) „${project.title}” projektet?`)) return;
 
-    if (editingId) {
-      await supabase.from('projects').update(projectData).eq('id', editingId);
-    } else {
-      await supabase.from('projects').insert([projectData]);
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    try {
+      const { error } = await supabase
+        .from("projects")
+        .delete()
+        .eq("id", project.id)
+        .select("id")
+        .single();
+      if (error) throw error;
+
+      let cleanupMessage = "";
+      const imagePath = getImagePath(project.image_url);
+      if (imagePath) {
+        const { error: removeError } = await supabase.storage
+          .from(IMAGE_BUCKET)
+          .remove([imagePath]);
+        if (removeError) {
+          cleanupMessage = `A projekt törlődött, de a kép törlése nem sikerült: ${removeError.message}`;
+        }
+      }
+
+      await fetchProjects();
+      if (cleanupMessage) setErrorMessage(cleanupMessage);
+      else setSuccessMessage("A projekt törölve.");
+    } catch (error) {
+      setErrorMessage(`A projekt törlése nem sikerült: ${getErrorMessage(error)}`);
     }
-
-    setLoading(false);
-    resetForm();
-    fetchProjects();
-  };
+  }
 
   return (
-    <div className="space-y-12">
-      {/* FORM */}
-      <form onSubmit={handleSubmit} className="bg-card p-8 rounded-4xl border border-gray-800 space-y-6">
-        <h2 className="text-2xl font-bold text-white">{editingId ? 'Projekt szerkesztése' : 'Új projekt hozzáadása'}</h2>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <input type="text" placeholder="Projekt címe" value={title} onChange={e => setTitle(e.target.value)} required className="bg-black border border-gray-700 rounded-xl p-3 text-white focus:border-[#00FFCC] outline-none" />
-          <select value={category} onChange={e => setCategory(e.target.value)} className="bg-black border border-gray-700 rounded-xl p-3 text-white focus:border-[#00FFCC] outline-none">
-            <option value="Web App">Web App</option>
-            <option value="Mobil App">Mobil App</option>
-            <option value="Egyedi Rendszer">Egyedi Rendszer</option>
-          </select>
+    <section className="project-manager" aria-labelledby="project-manager-title">
+      <div className="project-manager-heading">
+        <div>
+          <p className="eyebrow">TARTALOMKEZELÉS</p>
+          <h2 id="project-manager-title">Projektek</h2>
         </div>
+        <button className="project-refresh" type="button" onClick={() => void fetchProjects()} disabled={loading}>
+          {loading ? "Frissítés…" : "Lista frissítése"}
+        </button>
+      </div>
 
-        <textarea placeholder="Leírás" value={description} onChange={e => setDescription(e.target.value)} required className="w-full bg-black border border-gray-700 rounded-xl p-3 text-white focus:border-[#00FFCC] outline-none h-32" />
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <input type="text" placeholder="Tech Stack (pl: React, Astro)" value={techStack} onChange={e => setTechStack(e.target.value)} className="bg-black border border-gray-700 rounded-xl p-3 text-white focus:border-[#00FFCC] outline-none" />
-          <input type="url" placeholder="Élő link" value={liveLink} onChange={e => setLiveLink(e.target.value)} className="bg-black border border-gray-700 rounded-xl p-3 text-white focus:border-[#00FFCC] outline-none" />
-        </div>
-
-        <div className="bg-black border border-dashed border-gray-700 rounded-xl p-6 text-center">
-          <label className="cursor-pointer">
-            <span className="text-gray-400 block mb-2">{imageFile ? `Kijelölve: ${imageFile.name}` : 'Kép feltöltése (Kattints ide)'}</span>
-            <input id="file-upload" type="file" accept="image/*" onChange={e => setImageFile(e.target.files?.[0] || null)} className="hidden" />
+      <form className="project-form" onSubmit={handleSubmit}>
+        <h3>{editingId ? "Projekt szerkesztése" : "Új projekt"}</h3>
+        <div className="project-form-grid">
+          <label>
+            <span>Projekt neve</span>
+            <input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={120} />
+          </label>
+          <label>
+            <span>Kategória</span>
+            <select value={category} onChange={(event) => setCategory(event.target.value)}>
+              <option value="Web App">Web App</option>
+              <option value="Mobil App">Mobil App</option>
+              <option value="Egyedi Rendszer">Egyedi rendszer</option>
+            </select>
+          </label>
+          <label className="project-form-wide">
+            <span>Leírás</span>
+            <textarea value={description} onChange={(event) => setDescription(event.target.value)} required maxLength={2000} rows={4} />
+          </label>
+          <label>
+            <span>Technológiák (vesszővel elválasztva)</span>
+            <input value={techStack} onChange={(event) => setTechStack(event.target.value)} placeholder="Astro, React, TypeScript" />
+          </label>
+          <label>
+            <span>Élő oldal linkje</span>
+            <input type="url" value={liveLink} onChange={(event) => setLiveLink(event.target.value)} placeholder="https://" />
+          </label>
+          <label className="project-form-wide">
+            <span>Előnézeti kép (JPG, PNG, WebP · max. 5 MB)</span>
+            <input
+              id="project-image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}
+            />
           </label>
         </div>
-
-        <div className="flex gap-4">
-          <button type="submit" disabled={loading} className="flex-1 py-4 bg-[#00FFCC] text-black font-bold rounded-xl hover:shadow-[0_0_20px_rgba(0,255,204,0.3)] transition-all">
-            {loading ? 'Folyamatban...' : editingId ? 'Módosítások mentése' : 'Projekt közzététele'}
+        <div className="project-form-actions">
+          <button className="button button-primary" type="submit" disabled={saving}>
+            {saving ? "Mentés…" : editingId ? "Módosítások mentése" : "Projekt hozzáadása"}
           </button>
-          {editingId && <button type="button" onClick={resetForm} className="px-6 py-4 border border-gray-700 text-white rounded-xl">Mégse</button>}
+          {editingId && (
+            <button className="project-secondary-button" type="button" onClick={resetForm} disabled={saving}>
+              Mégse
+            </button>
+          )}
         </div>
       </form>
 
-      {/* LISTA */}
-      <div className="space-y-4">
-        <h2 className="text-2xl font-bold text-white px-2">Kezelés ({projects.length})</h2>
-        <div className="grid grid-cols-1 gap-4">
-          {projects.map(p => (
-            <div key={p.id} className="bg-card border border-gray-800 p-4 rounded-2xl flex items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <img src={p.image_url} className="w-16 h-16 object-cover rounded-lg bg-gray-900" alt="" />
-                <div>
-                  <h3 className="font-bold text-white">{p.title}</h3>
-                  <p className="text-xs text-gray-500">{p.category}</p>
-                </div>
+      {errorMessage && <p className="project-feedback project-feedback-error" role="alert">{errorMessage}</p>}
+      {successMessage && <p className="project-feedback project-feedback-success" role="status">{successMessage}</p>}
+
+      <div className="project-list-heading">
+        <h3>Mentett projektek <span>({projects.length})</span></h3>
+      </div>
+      {loading ? (
+        <p className="project-list-state">Projektek betöltése…</p>
+      ) : loadError ? (
+        <p className="project-list-state" role="alert">{loadError}</p>
+      ) : projects.length === 0 ? (
+        <p className="project-list-state">Még nincs projekt a Supabase projects táblájában.</p>
+      ) : (
+        <div className="project-list">
+          {projects.map((project) => (
+            <article className="project-row" key={project.id}>
+              {project.image_url ? (
+                <img className="project-row-image" src={project.image_url} alt="" />
+              ) : (
+                <div className="project-row-image project-row-image-empty" aria-hidden="true">RT.</div>
+              )}
+              <div className="project-row-details">
+                <h4>{project.title}</h4>
+                <p>{project.category}</p>
               </div>
-              <div className="flex gap-2">
-                <button onClick={() => handleEdit(p)} className="p-2 text-blue-400 hover:bg-blue-400/10 rounded-lg transition-colors">Szerkesztés</button>
-                <button onClick={() => handleDelete(p.id, p.image_url)} className="p-2 text-red-400 hover:bg-red-400/10 rounded-lg transition-colors">Törlés</button>
+              <div className="project-row-actions">
+                <button type="button" onClick={() => startEditing(project)}>Szerkesztés</button>
+                <button type="button" className="project-delete" onClick={() => void handleDelete(project)}>Törlés</button>
               </div>
-            </div>
+            </article>
           ))}
         </div>
-      </div>
-    </div>
+      )}
+    </section>
   );
 }
