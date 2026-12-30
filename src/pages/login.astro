@@ -1,14 +1,21 @@
 ---
 import Layout from "../layouts/Layout.astro";
-import {
-  ADMIN_EMAIL,
-  ADMIN_SESSION_COOKIE,
-  isValidAdminSession,
-} from "../lib/adminAuth";
+import { ADMIN_EMAIL } from "../lib/adminAuth";
+import { createSupabaseServerClient } from "../lib/supabaseServer";
 
 export const prerender = false;
 
-if (isValidAdminSession(Astro.cookies.get(ADMIN_SESSION_COOKIE)?.value)) {
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+const supabase = createSupabaseServerClient(
+  Astro.cookies,
+  Astro.request.headers,
+  Astro.response.headers,
+);
+const { data: { user }, error } = await supabase.auth.getUser();
+if (error) console.error("Supabase bejelentkezési munkamenet ellenőrzése sikertelen:", error.message);
+
+if (user?.email?.toLowerCase() === ADMIN_EMAIL) {
   return Astro.redirect("/admin");
 }
 ---
@@ -39,6 +46,7 @@ if (isValidAdminSession(Astro.cookies.get(ADMIN_SESSION_COOKIE)?.value)) {
             type="email"
             name="email"
             value={ADMIN_EMAIL}
+            readonly
             autocomplete="username"
             required
           />
@@ -60,7 +68,7 @@ if (isValidAdminSession(Astro.cookies.get(ADMIN_SESSION_COOKIE)?.value)) {
         <button class="auth-submit" id="login-button" type="submit">
           <span>Bejelentkezés</span><span aria-hidden="true">→</span>
         </button>
-        <p class="auth-note">A jelszót a szerver ellenőrzi, és nem kerül a böngészőbe.</p>
+        <p class="auth-note">A belépést a Supabase hitelesítése kezeli.</p>
       </form>
     </div>
     <p class="auth-footer">Radványi Tamás <span>·</span> Admin felület</p>
@@ -68,6 +76,9 @@ if (isValidAdminSession(Astro.cookies.get(ADMIN_SESSION_COOKIE)?.value)) {
 </Layout>
 
 <script>
+  import { ADMIN_EMAIL } from "../lib/adminAuth";
+  import { supabase } from "../lib/supabase";
+
   const form = document.querySelector<HTMLFormElement>("#login-form");
   const button = document.querySelector<HTMLButtonElement>("#login-button");
   const errorMessage = document.querySelector<HTMLParagraphElement>("#error-message");
@@ -82,25 +93,24 @@ if (isValidAdminSession(Astro.cookies.get(ADMIN_SESSION_COOKIE)?.value)) {
 
     const formData = new FormData(form);
     try {
-      const response = await fetch("/api/admin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: formData.get("email"),
-          password: formData.get("password"),
-        }),
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: String(formData.get("email") ?? ""),
+        password: String(formData.get("password") ?? ""),
       });
-      const result = await response.json();
 
-      if (!response.ok) {
-        errorMessage.textContent = result.error || "A belépés nem sikerült.";
+      if (error || data.user?.email?.toLowerCase() !== ADMIN_EMAIL) {
+        if (!error && data.user) {
+          const { error: signOutError } = await supabase.auth.signOut();
+          if (signOutError) throw signOutError;
+        }
+        errorMessage.textContent = "Hibás e-mail cím vagy jelszó.";
         errorMessage.hidden = false;
         return;
       }
 
       window.location.assign("/admin");
     } catch {
-      errorMessage.textContent = "Nem sikerült kapcsolódni a szerverhez.";
+      errorMessage.textContent = "Nem sikerült bejelentkezni. Próbáld újra.";
       errorMessage.hidden = false;
     } finally {
       button.disabled = false;

@@ -1,13 +1,21 @@
 ---
 import Layout from "../layouts/Layout.astro";
-import {
-  ADMIN_SESSION_COOKIE,
-  isValidAdminSession,
-} from "../lib/adminAuth";
+import { ADMIN_EMAIL } from "../lib/adminAuth";
+import { createSupabaseServerClient } from "../lib/supabaseServer";
 
 export const prerender = false;
 
-if (!isValidAdminSession(Astro.cookies.get(ADMIN_SESSION_COOKIE)?.value)) {
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+const supabase = createSupabaseServerClient(
+  Astro.cookies,
+  Astro.request.headers,
+  Astro.response.headers,
+);
+const { data: { user }, error } = await supabase.auth.getUser();
+if (error) console.error("Supabase admin munkamenet ellenőrzése sikertelen:", error.message);
+
+if (user?.email?.toLowerCase() !== ADMIN_EMAIL) {
   return Astro.redirect("/login");
 }
 ---
@@ -83,13 +91,15 @@ if (!isValidAdminSession(Astro.cookies.get(ADMIN_SESSION_COOKIE)?.value)) {
 </Layout>
 
 <script>
+  import { supabase } from "../lib/supabase";
+
   const logoutButton = document.querySelector<HTMLButtonElement>("#logout-button");
 
   logoutButton?.addEventListener("click", async () => {
     logoutButton.disabled = true;
     try {
-      const response = await fetch("/api/admin/logout", { method: "POST" });
-      if (!response.ok) throw new Error("A kijelentkezés nem sikerült.");
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
       window.location.assign("/login");
     } catch (error) {
       console.error("Admin kijelentkezés sikertelen:", error);
