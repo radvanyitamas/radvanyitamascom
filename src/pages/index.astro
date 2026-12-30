@@ -78,6 +78,8 @@ if (projectsError) {
               target={project.live_link ? "_blank" : "_self"}
               rel="noopener noreferrer"
               aria-label={`${project.title} projekt megnyitása`}
+              aria-hidden={index !== 0}
+              tabindex={index === 0 ? 0 : -1}
               data-index={index}
             >
               <div class="hero-project-image">
@@ -85,9 +87,18 @@ if (projectsError) {
                   <img
                     src={project.image_url}
                     alt={`${project.title} projekt előnézete`}
+                    loading="eager"
+                    decoding="async"
+                    draggable="false"
                   />
                 ) : (
-                  <img src={nailsPhoto.src} alt="Projekt előnézet" />
+                  <img
+                    src={nailsPhoto.src}
+                    alt="Projekt előnézet"
+                    loading="eager"
+                    decoding="async"
+                    draggable="false"
+                  />
                 )}
                 <span class="image-index">
                   {String(index + 1).padStart(2, "0")} /{" "}
@@ -106,6 +117,15 @@ if (projectsError) {
             </a>
           );
         })}
+
+        <div
+          class="hero-page-flap"
+          aria-hidden="true"
+          style="position: absolute; left: 0; top: 0; display: none; margin: 0; pointer-events: none;"
+        >
+          <div class="hero-page-flap-inner"></div>
+        </div>
+
         <span class="hero-sticker" aria-hidden="true">
           Web
           <br />
@@ -117,18 +137,368 @@ if (projectsError) {
 
       <script>
         const carousel = document.getElementById("hero-project-carousel");
+
         if (carousel) {
           const slides = Array.from(
             carousel.querySelectorAll(".hero-project-slide"),
           );
-          if (slides.length > 1) {
-            let current = 0;
-            setInterval(() => {
-              slides[current].classList.remove("is-active");
-              current = (current + 1) % slides.length;
-              slides[current].classList.add("is-active");
-            }, 4000);
+          const flap = carousel.querySelector(".hero-page-flap");
+          const flapInner = carousel.querySelector(".hero-page-flap-inner");
+          const reduceMotion = window.matchMedia(
+            "(prefers-reduced-motion: reduce)",
+          );
+
+          let current = 0;
+          let animating = false;
+          let timer = null;
+          let paused = false;
+          let inView = true;
+
+          const FLIP_DURATION = 1200;
+          const AUTO_DELAY = 4000;
+
+          function updateAccessibility() {
+            slides.forEach((slide, index) => {
+              const isCurrent = index === current;
+              slide.setAttribute("aria-hidden", String(!isCurrent));
+              slide.tabIndex = isCurrent ? 0 : -1;
+            });
           }
+
+          function clipHalfPlane(points, c, sign) {
+            const value = ([x, y]) => sign * (y - x - c);
+            const result = [];
+
+            for (let i = 0; i < points.length; i += 1) {
+              const point = points[i];
+              const previous = points[(i + points.length - 1) % points.length];
+              const pointValue = value(point);
+              const previousValue = value(previous);
+              const pointInside = pointValue <= 0;
+              const previousInside = previousValue <= 0;
+
+              if (pointInside !== previousInside) {
+                const t = previousValue / (previousValue - pointValue);
+                result.push([
+                  previous[0] + (point[0] - previous[0]) * t,
+                  previous[1] + (point[1] - previous[1]) * t,
+                ]);
+              }
+
+              if (pointInside) result.push(point);
+            }
+
+            return result;
+          }
+
+          function intersectRect(c, sign, width, height) {
+            return clipHalfPlane(
+              [
+                [0, 0],
+                [width, 0],
+                [width, height],
+                [0, height],
+              ],
+              c,
+              sign,
+            );
+          }
+
+          function reflectPoint([x, y], c) {
+            const f = y - x - c;
+            return [x + f, y - f];
+          }
+
+          function isRectCorner([x, y], width, height) {
+            const e = 0.5;
+            return (
+              (Math.abs(x) < e || Math.abs(x - width) < e) &&
+              (Math.abs(y) < e || Math.abs(y - height) < e)
+            );
+          }
+
+          function polygonToClipPath(points, width, height, options = {}) {
+            if (points.length < 3) return "inset(50%)";
+
+            const radius = options.radius || 0;
+            const foldC = options.foldC;
+            const curl = options.curl || 0;
+            const round = (value) => Math.round(value * 100) / 100;
+
+            const adjusted = points.map((point, index) => {
+              if (!radius || !isRectCorner(point, width, height)) {
+                return { start: point, end: point, corner: null };
+              }
+
+              const previous = points[(index + points.length - 1) % points.length];
+              const next = points[(index + 1) % points.length];
+              const prevLength = Math.hypot(
+                point[0] - previous[0],
+                point[1] - previous[1],
+              );
+              const nextLength = Math.hypot(
+                next[0] - point[0],
+                next[1] - point[1],
+              );
+              const trimPrev = Math.min(radius, prevLength / 2);
+              const trimNext = Math.min(radius, nextLength / 2);
+
+              return {
+                start: [
+                  point[0] +
+                    ((previous[0] - point[0]) / (prevLength || 1)) * trimPrev,
+                  point[1] +
+                    ((previous[1] - point[1]) / (prevLength || 1)) * trimPrev,
+                ],
+                end: [
+                  point[0] + ((next[0] - point[0]) / (nextLength || 1)) * trimNext,
+                  point[1] + ((next[1] - point[1]) / (nextLength || 1)) * trimNext,
+                ],
+                corner: point,
+              };
+            });
+
+            const onFold = ([x, y]) =>
+              foldC !== undefined && Math.abs(y - x - foldC) < 0.6;
+
+            function segmentTo(fromIndex, toIndex, target) {
+              const from = points[fromIndex];
+              const to = points[toIndex];
+
+              if (curl && onFold(from) && onFold(to)) {
+                const midX = (from[0] + to[0]) / 2 + curl * Math.SQRT1_2;
+                const midY = (from[1] + to[1]) / 2 - curl * Math.SQRT1_2;
+                return ` Q ${round(midX)} ${round(midY)} ${round(target[0])} ${round(target[1])}`;
+              }
+
+              return ` L ${round(target[0])} ${round(target[1])}`;
+            }
+
+            let d = `M ${round(adjusted[0].start[0])} ${round(adjusted[0].start[1])}`;
+
+            adjusted.forEach((item, index) => {
+              if (index > 0) {
+                d += segmentTo(index - 1, index, item.start);
+              }
+              if (item.corner) {
+                d += ` Q ${round(item.corner[0])} ${round(item.corner[1])} ${round(item.end[0])} ${round(item.end[1])}`;
+              }
+            });
+
+            d += segmentTo(points.length - 1, 0, adjusted[0].start);
+            d += " Z";
+
+            return `path("${d}")`;
+          }
+
+          function easeInOutCubic(t) {
+            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          }
+
+          function swapInstantly(nextIndex) {
+            slides[current].classList.remove("is-active");
+            current = nextIndex;
+            slides[current].classList.add("is-active");
+            updateAccessibility();
+          }
+
+          async function flipToNext() {
+            if (animating || slides.length < 2) return;
+
+            const nextIndex = (current + 1) % slides.length;
+
+            if (reduceMotion.matches || !flap || !flapInner) {
+              swapInstantly(nextIndex);
+              return;
+            }
+
+            const leavingSlide = slides[current];
+            const nextSlide = slides[nextIndex];
+            const imageBox = leavingSlide.querySelector(".hero-project-image");
+            const nextImage = nextSlide.querySelector("img");
+
+            if (!imageBox) {
+              swapInstantly(nextIndex);
+              return;
+            }
+
+            animating = true;
+
+            if (nextImage && nextImage.decode) {
+              await Promise.race([
+                nextImage.decode().catch(() => {}),
+                new Promise((resolve) => setTimeout(resolve, 350)),
+              ]);
+            }
+
+            const carouselRectBeforeFlip = carousel.getBoundingClientRect();
+            const leavingRect = leavingSlide.getBoundingClientRect();
+
+            // Lapozás közben rögzítjük a kártya magasságát, hogy
+            // a két slide és a lapozó réteg ne növelje meg.
+            carousel.style.height = `${carousel.offsetHeight}px`;
+
+            nextSlide.style.display = getComputedStyle(leavingSlide).display;
+            nextSlide.style.position = "absolute";
+            nextSlide.style.left = `${leavingRect.left - carouselRectBeforeFlip.left}px`;
+            nextSlide.style.top = `${leavingRect.top - carouselRectBeforeFlip.top}px`;
+            nextSlide.style.width = `${leavingSlide.offsetWidth}px`;
+            nextSlide.style.height = `${leavingSlide.offsetHeight}px`;
+            nextSlide.style.margin = "0";
+            nextSlide.style.gridArea = "auto";
+            nextSlide.classList.add("is-under");
+            leavingSlide.classList.add("is-leaving");
+            flap.style.display = "block";
+            flap.classList.add("is-visible");
+
+            const radius =
+              parseFloat(getComputedStyle(imageBox).borderTopLeftRadius) || 0;
+            const startTime = performance.now();
+
+            function finish() {
+              nextSlide.classList.remove("is-under", "is-caption-visible");
+              nextSlide.classList.add("is-active");
+              nextSlide.style.display = "";
+              nextSlide.style.position = "";
+              nextSlide.style.left = "";
+              nextSlide.style.top = "";
+              nextSlide.style.width = "";
+              nextSlide.style.height = "";
+              nextSlide.style.margin = "";
+              nextSlide.style.gridArea = "";
+
+              leavingSlide.classList.remove("is-active", "is-leaving");
+              leavingSlide.classList.add("is-reset");
+              imageBox.style.clipPath = "";
+              flap.classList.remove("is-visible");
+              flap.style.display = "none";
+              flap.style.left = "";
+              flap.style.top = "";
+              flap.style.width = "";
+              flap.style.height = "";
+              flapInner.style.clipPath = "";
+              carousel.style.height = "";
+
+              current = nextIndex;
+              updateAccessibility();
+              animating = false;
+
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  leavingSlide.classList.remove("is-reset");
+                });
+              });
+            }
+
+            function frame(now) {
+              const rawProgress = Math.min(
+                (now - startTime) / FLIP_DURATION,
+                1,
+              );
+              const progress = easeInOutCubic(rawProgress);
+
+              const carouselRect = carousel.getBoundingClientRect();
+              const imageRect = imageBox.getBoundingClientRect();
+              const width = imageRect.width;
+              const height = imageRect.height;
+
+              flap.style.left = `${imageRect.left - carouselRect.left}px`;
+              flap.style.top = `${imageRect.top - carouselRect.top}px`;
+              flap.style.width = `${width}px`;
+              flap.style.height = `${height}px`;
+
+              // A hajtásvonal egyenlete: y - x = c.
+              // c = height esetén a bal alsó sarokban indul,
+              // c = -width esetén a jobb felső sarokban ér véget.
+              const c = height + (-width - height) * progress;
+
+              const remainingPage = intersectRect(c, 1, width, height);
+              const cutOffPart = intersectRect(c, -1, width, height);
+              const flapPoints = cutOffPart.map((point) =>
+                reflectPoint(point, c),
+              );
+              const curl =
+                Math.min(width, height) * 0.055 * Math.sin(Math.PI * rawProgress);
+
+              imageBox.style.clipPath = polygonToClipPath(
+                remainingPage,
+                width,
+                height,
+                { radius },
+              );
+              flapInner.style.clipPath = polygonToClipPath(
+                flapPoints,
+                width,
+                height,
+                { foldC: c, curl },
+              );
+
+              if (rawProgress > 0.55) {
+                nextSlide.classList.add("is-caption-visible");
+              }
+
+              if (rawProgress < 1) {
+                requestAnimationFrame(frame);
+              } else {
+                finish();
+              }
+            }
+
+            requestAnimationFrame(frame);
+          }
+
+          function stopAutoPlay() {
+            if (timer) {
+              clearInterval(timer);
+              timer = null;
+            }
+          }
+
+          function startAutoPlay() {
+            stopAutoPlay();
+            if (slides.length < 2 || paused || !inView || document.hidden) {
+              return;
+            }
+            timer = setInterval(flipToNext, AUTO_DELAY);
+          }
+
+          carousel.addEventListener("pointerenter", () => {
+            paused = true;
+            stopAutoPlay();
+          });
+
+          carousel.addEventListener("pointerleave", () => {
+            paused = false;
+            startAutoPlay();
+          });
+
+          carousel.addEventListener("focusin", () => {
+            paused = true;
+            stopAutoPlay();
+          });
+
+          carousel.addEventListener("focusout", (event) => {
+            if (!carousel.contains(event.relatedTarget)) {
+              paused = false;
+              startAutoPlay();
+            }
+          });
+
+          document.addEventListener("visibilitychange", startAutoPlay);
+
+          if ("IntersectionObserver" in window) {
+            const observer = new IntersectionObserver(
+              ([entry]) => {
+                inView = entry.isIntersecting;
+                startAutoPlay();
+              },
+              { threshold: 0.35 },
+            );
+            observer.observe(carousel);
+          }
+
+          updateAccessibility();
+          startAutoPlay();
         }
       </script>
 
@@ -322,4 +692,112 @@ if (projectsError) {
       <a href="#home">Vissza az oldal tetejére ↑</a>
     </footer>
   </main>
+
+  <style is:global>
+    #hero-project-carousel {
+      position: relative;
+    }
+
+    #hero-project-carousel .hero-project-slide.is-active {
+      z-index: 2;
+    }
+
+    #hero-project-carousel .hero-project-slide.is-under {
+      position: absolute !important;
+      margin: 0 !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      z-index: 1;
+      pointer-events: none;
+      transition: none !important;
+    }
+
+    #hero-project-carousel .hero-project-slide.is-leaving {
+      opacity: 1 !important;
+      visibility: visible !important;
+      z-index: 3;
+      pointer-events: none;
+      transition: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+
+    #hero-project-carousel .hero-project-slide.is-reset {
+      position: absolute !important;
+      inset: 0;
+      margin: 0 !important;
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none;
+      transition: none !important;
+    }
+
+    #hero-project-carousel .hero-project-image {
+      will-change: clip-path;
+    }
+
+    #hero-project-carousel .is-leaving .hero-project-caption {
+      opacity: 0 !important;
+      transition: opacity 0.25s ease;
+    }
+
+    #hero-project-carousel .is-under .hero-project-caption {
+      opacity: 0 !important;
+      transition: none;
+    }
+
+    #hero-project-carousel .is-under.is-caption-visible .hero-project-caption {
+      opacity: 1 !important;
+      transition: opacity 0.35s ease;
+    }
+
+    #hero-project-carousel .hero-page-flap {
+      position: absolute !important;
+      display: none;
+      left: 0;
+      top: 0;
+      margin: 0 !important;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      filter: drop-shadow(-12px 14px 16px rgba(0, 0, 0, 0.28));
+    }
+
+    #hero-project-carousel .hero-page-flap.is-visible {
+      display: block;
+      opacity: 1;
+      visibility: visible;
+    }
+
+    #hero-project-carousel .hero-page-flap-inner {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        45deg,
+        rgba(0, 0, 0, 0.16) 0%,
+        #f4f4f1 28%,
+        #ffffff 52%,
+        #d9d9d6 82%,
+        #f2f2ef 100%
+      );
+    }
+
+    #hero-project-carousel .hero-page-flap-inner::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        45deg,
+        rgba(0, 0, 0, 0.22) 0%,
+        transparent 32%,
+        rgba(255, 255, 255, 0.55) 58%,
+        rgba(0, 0, 0, 0.12) 100%
+      );
+    }
+
+    #hero-project-carousel .hero-sticker {
+      z-index: 6;
+    }
+  </style>
 </Layout>
