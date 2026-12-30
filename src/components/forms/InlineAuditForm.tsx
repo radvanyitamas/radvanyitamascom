@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import PerformanceAudit from '../../components/PerformanceAudit';
 
 export default function InlineAuditForm() {
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
@@ -44,23 +45,11 @@ export default function InlineAuditForm() {
       <div className="w-full max-w-2xl mx-auto mt-8 p-6 bg-brand/10 border border-brand/30 rounded-xl text-brand">
         <h3 className="text-xl font-bold mb-4">Audit Eredmény</h3>
         <div className="space-y-3">
-          <div>
-            <span className="font-semibold">URL:</span> {auditResult.url}
-          </div>
-          <div>
-            <span className="font-semibold">Láthatóság:</span> {auditResult.lighthouseScore}
-          </div>
-          <div>
-            <span className="font-semibold">Teljesítmény:</span> {auditResult.performanceScore}
-          </div>
-          <div>
-            <span className="font-semibold">Következtetés:</span> {auditResult.conclusion}
-          </div>
+          <PerformanceAudit  / >
         </div>
         <button
           onClick={() => setAuditResult(null)}
-          className="mt-4 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand/90 transition-colors"
-        >
+          className="mt-4 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand/90 transition-colors">
           Új Audit
       </button>
       </div>
@@ -77,17 +66,11 @@ export default function InlineAuditForm() {
       onSubmit={handleSubmit}
       className="flex w-full max-w-2xl mx-auto mt-8 bg-[#0a0a0a] border border-zinc-800 rounded-full p-2 focus-within:border-brand/50 transition-colors"
     >
-
-
-
-
-
-
       <input
         type="url"
         name="url"
         required
-        placeholder="google.com"
+        placeholder="https://google.com"
         className="flex-1 bg-transparent text-white px-6 focus:outline-none placeholder-zinc-500"
       />
 

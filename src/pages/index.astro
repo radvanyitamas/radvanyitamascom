@@ -2,362 +2,175 @@
 import Layout from "../layouts/Layout.astro";
 import Navigation from "../components/Navigation.astro";
 import ContactForm from "../components/ContactForm";
-// Így hívjuk be az új Inline űrlapot
-import InlineAuditForm from "../components/forms/InlineAuditForm";
+import nailsPhoto from "../1760ddcb-a302-49ba-9823-651281f81613.jpeg";
 ---
 
-<Layout title="Radványi Tamás | Digitális Növekedési Partner">
+<Layout title="Radványi Tamás | Webfejlesztő">
   <Navigation />
 
   <main>
-    <section
-      id="home"
-      class="min-h-screen flex flex-col justify-center items-center px-6 pt-24 relative overflow-hidden"
-    >
-      <div
-        class="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-brand-blue/10 blur-[150px] rounded-full"
-      >
-      </div>
-
-      <div class="max-w-5xl mx-auto text-center z-10 mb-16">
-        <div
-          class="inline-flex items-center gap-3 px-5 py-2 rounded-full border border-brand-blue/20 bg-brand-blue/5 text-brand-light text-xs font-bold mb-8 uppercase tracking-[0.2em]"
-        >
-          Stratégia • Fejlesztés • Növekedés
-        </div>
-        <h1
-          class="text-6xl md:text-8xl font-extrabold mb-8 leading-[1.05] tracking-tighter"
-        >
-          Üzleti <span class="text-gradient-pro">Eredmények</span><br
-          />Digitális Precizitással
+    <section class="hero section-shell" id="home">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-dot"></span> Webfejlesztés · Szeged</p>
+        <h1>
+          Weboldalak,<br />
+          amik <span class="accent-text">jó benyomást</span><br />
+          tesznek.
         </h1>
-        <p
-          class="text-lg md:text-2xl max-w-2xl mx-auto mb-12 text-slate-400 font-light"
-        >
-          Weboldalak, amik nem csak esztétikusak, hanem mérhető profitot
-          termelnek. Szabaduljon meg az adminisztrációtól.
+        <p class="hero-intro">
+          Radványi Tamás vagyok. Átgondolt, gyors és könnyen használható
+          weboldalakat készítek vállalkozásoknak.
+        </p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#projects">Munkáim <span aria-hidden="true">↘</span></a>
+          <a class="text-link" href="#contact">Beszéljünk a projektről <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="hero-note">Tervezés <span>·</span> Fejlesztés <span>·</span> Finomhangolás</p>
+      </div>
+
+      <a
+        class="hero-project"
+        href="https://nailsbynelly.hu"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="NailsByNelly.hu projekt megnyitása"
+      >
+        <div class="hero-project-image">
+          <img src={nailsPhoto.src} alt="Pasztellszínű, kézzel készített körömdíszítés" />
+          <span class="image-index">01 / 02</span>
+        </div>
+        <div class="hero-project-caption">
+          <div>
+            <span class="eyebrow">KIEMELT MUNKA</span>
+            <h2>NailsByNelly.hu</h2>
+          </div>
+          <span class="round-arrow" aria-hidden="true">↗</span>
+        </div>
+        <span class="hero-sticker" aria-hidden="true">Web<br />design<br />&amp; code</span>
+      </a>
+
+      <a class="scroll-cue" href="#services"><span></span> Görgess tovább</a>
+    </section>
+
+    <section class="services section-shell section-space" id="services">
+      <div class="section-heading">
+        <p class="eyebrow">MIVEL FOGLALKOZOM</p>
+        <h2>Jó ötletből<br /><span class="accent-text">jó weboldal.</span></h2>
+        <p class="section-lead">
+          A tervezéstől az élesítésig azon dolgozom, hogy az oldal egyszerre
+          legyen könnyen használható és a vállalkozás céljait támogató.
         </p>
       </div>
-
-      <div id="audit" class="w-full max-w-4xl z-10">
-        <InlineAuditForm client:load />
-
-        <p
-          class="text-center text-xs mt-6 text-slate-500 uppercase tracking-widest"
-        >
-          Azonnali elemzést és Loom videót küldök a hibákról
-        </p>
-      </div>
-    </section>
-
-    <section id="services" class="py-32 px-6 bg-slate-900/10">
-      <div class="max-w-7xl mx-auto">
-        <h2 class="text-4xl md:text-6xl font-bold mb-20">
-          Mivel segítjük az <br /><span class="text-brand-blue"
-            >ön üzletét?</span
-          >
-        </h2>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div class="glass-card p-12 rounded-[3rem]">
-            <div class="text-brand-blue text-4xl mb-8">⚡</div>
-            <h3 class="text-2xl font-bold mb-6">Web Engine</h3>
-            <p class="text-slate-400 leading-relaxed">
-              Astro 6 alapú rendszerek. Nincs több várakozó ügyfél, csak
-              villámgyors betöltés és tökéletes Google SEO.
-            </p>
+      <div class="service-list">
+        <article class="service-item">
+          <span class="service-number">01</span>
+          <div>
+            <h3>Weboldal-fejlesztés</h3>
+            <p>Reszponzív, gyors oldalak modern technológiákkal és átlátható felépítéssel.</p>
           </div>
-          <div
-            class="glass-card p-12 rounded-[3rem] border-b-4 border-brand-blue"
-          >
-            <div class="text-brand-blue text-4xl mb-8">📈</div>
-            <h3 class="text-2xl font-bold mb-6">Marketing ROI</h3>
-            <p class="text-slate-400 leading-relaxed">
-              Beállítjuk a Meta Pixelt és a követőkódokat. Minden elköltött
-              hirdetési forintja mérhető profitot termel.
-            </p>
+          <span class="service-symbol" aria-hidden="true">↗</span>
+        </article>
+        <article class="service-item">
+          <span class="service-number">02</span>
+          <div>
+            <h3>Felhasználói élmény</h3>
+            <p>Világos tartalmi hierarchia és kényelmes használat mobilon és asztali gépen.</p>
           </div>
-          <div class="glass-card p-12 rounded-[3rem]">
-            <div class="text-brand-blue text-4xl mb-8">🤖</div>
-            <h3 class="text-2xl font-bold mb-6">Automatizáció</h3>
-            <p class="text-slate-400 leading-relaxed">
-              Automata naptár, CRM és Mailjet válaszok. Amíg ön pihen, a
-              rendszere kezeli az ügyfeleket.
-            </p>
+          <span class="service-symbol" aria-hidden="true">⌘</span>
+        </article>
+        <article class="service-item">
+          <span class="service-number">03</span>
+          <div>
+            <h3>Integrációk és automatizálás</h3>
+            <p>Űrlapok, időpontfoglalás és más, a mindennapi működést segítő funkciók.</p>
           </div>
-        </div>
+          <span class="service-symbol" aria-hidden="true">＋</span>
+        </article>
+      </div>
+      <div class="stack-line">
+        <span>ESZKÖZTÁR</span>
+        <p>Astro <i>·</i> React <i>·</i> TypeScript <i>·</i> Tailwind CSS</p>
       </div>
     </section>
 
-    <section id="comparison" class="py-32 px-6">
-      <div class="max-w-5xl mx-auto">
-        <h2 class="text-3xl md:text-5xl font-bold mb-16 text-center">
-          Miért nem <span class="text-red-500">WordPress-t</span> használok?
-        </h2>
-        <div class="overflow-hidden rounded-[2.5rem] border border-white/5">
-          <table class="w-full text-left bg-slate-900/30">
-            <thead class="bg-slate-900">
-              <tr>
-                <th class="p-6 text-slate-400 font-bold uppercase text-xs"
-                  >Jellemző</th
-                >
-                <th class="p-6 text-red-400 font-bold uppercase text-xs"
-                  >Hagyományos (WP/Wix)</th
-                >
-                <th class="p-6 text-brand-light font-bold uppercase text-xs"
-                  >Radványi Tamás (Astro)</th
-                >
-              </tr>
-            </thead>
-            <tbody class="text-sm">
-              <tr class="border-t border-white/5">
-                <td class="p-6 font-bold">Sebesség (Core Web Vitals)</td>
-                <td class="p-6 text-red-500/70">Lassú, "nehéz" kód</td>
-                <td class="p-6 text-brand-light">Villámgyors (99/100)</td>
-              </tr>
-              <tr class="border-t border-white/5">
-                <td class="p-6 font-bold">Biztonság</td>
-                <td class="p-6 text-red-500/70">Gyakori feltörések</td>
-                <td class="p-6 text-brand-light">Feltörhetetlen statikus kód</td
-                >
-              </tr>
-              <tr class="border-t border-white/5">
-                <td class="p-6 font-bold">Havi karbantartás</td>
-                <td class="p-6 text-red-500/70">Kötelező frissítések</td>
-                <td class="p-6 text-brand-light">0 Ft (gondozásmentes)</td>
-              </tr>
-              <tr class="border-t border-white/5">
-                <td class="p-6 font-bold">Mobil élmény</td>
-                <td class="p-6 text-red-500/70">Gyakran széteső elemek</td>
-                <td class="p-6 text-brand-light">Natív App-szerű sebesség</td>
-              </tr>
-            </tbody>
-          </table>
+    <section class="projects section-space" id="projects">
+      <div class="section-shell">
+        <div class="projects-heading">
+          <div>
+            <p class="eyebrow">VÁLOGATOTT MUNKÁK</p>
+            <h2>Projektek<span class="accent-text">.</span></h2>
+          </div>
+          <p class="section-lead">Valódi projektek, különböző igényekre szabva.</p>
         </div>
-      </div>
-    </section>
 
-    <section id="process" class="py-32 px-6 bg-slate-900/10">
-      <div class="max-w-7xl mx-auto">
-        <h2 class="text-4xl font-bold mb-20 text-center">
-          A 7 napos <span class="text-brand-blue">"Launch"</span> folyamat
-        </h2>
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {
-            [
-              {
-                day: "1-2",
-                title: "Audit & Stratégia",
-                desc: "Célok kijelölése és marketing terv.",
-              },
-              {
-                day: "3-4",
-                title: "Fejlesztés",
-                desc: "Az Astro motor és a dizájn felépítése.",
-              },
-              {
-                day: "5-6",
-                title: "Automatizálás",
-                desc: "Pixel, Tracking és naptár bekötése.",
-              },
-              {
-                day: "7",
-                title: "Kilövés",
-                desc: "Élesítés és az első kampányok indítása.",
-              },
-            ].map((step) => (
-              <div class="relative p-8 glass-card rounded-3xl">
-                <div class="text-brand-blue font-black text-5xl mb-4 opacity-20">
-                  {step.day}
-                </div>
-                <h4 class="text-xl font-bold mb-2">{step.title}</h4>
-                <p class="text-sm text-slate-500">{step.desc}</p>
-              </div>
-            ))
-          }
-        </div>
-      </div>
-    </section>
-
-    <section id="projects" class="py-32 px-6">
-      <div class="max-w-7xl mx-auto">
-        <h2 class="text-4xl md:text-6xl font-bold mb-20">Projektek</h2>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-12 mb-20">
+        <div class="project-grid">
           <a
+            class="project-card project-card-nails"
             href="https://nailsbynelly.hu"
             target="_blank"
-            class="group glass-card rounded-[4rem] overflow-hidden block border-brand-blue/20"
+            rel="noopener noreferrer"
           >
-            <div
-              class="aspect-video bg-gradient-to-br from-brand-blue/20 to-brand-light/20 flex items-center justify-center text-6xl group-hover:scale-105 transition-all duration-700"
-            >
-              💅
+            <div class="project-image project-image-nails">
+              <img src={nailsPhoto.src} alt="NailsByNelly körömstúdió pasztellszínű munkái" loading="lazy" />
+              <span class="project-status status-live">Éles oldal</span>
+              <span class="project-open" aria-hidden="true">↗</span>
             </div>
-            <div class="p-12">
-              <div class="flex justify-between items-center mb-4">
-                <h3 class="text-4xl font-bold">NailsByNelly.hu</h3>
-                <span
-                  class="px-4 py-1 rounded-full bg-green-500/10 text-green-400 text-[10px] font-bold uppercase border border-green-500/20"
-                  >Éles</span
-                >
+            <div class="project-meta">
+              <div>
+                <p class="eyebrow">WEBOLDAL · IDŐPONTFOGLALÁS</p>
+                <h3>NailsByNelly.hu</h3>
               </div>
-              <p class="text-slate-400">
-                Automata naptár és marketing-gépezet szépségszalonoknak.
-              </p>
+              <span class="project-year">2026</span>
             </div>
+            <p class="project-description">Letisztult online jelenlét és egyszerű időpontfoglalás egy szépségszalonnak.</p>
+          </a>
+
+          <a
+            class="project-card project-card-photo"
+            href="https://radvanyitamas.github.io/tj-photography/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <div class="project-image project-image-photo">
+              <img
+                src="https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85"
+                alt="Meghitt esküvői pillanat a Tóth János Photography oldalának előnézetében"
+                loading="lazy"
+              />
+              <span class="project-status status-progress">Fejlesztés alatt</span>
+              <span class="project-open" aria-hidden="true">↗</span>
+            </div>
+            <div class="project-meta">
+              <div>
+                <p class="eyebrow">PORTFÓLIÓ · FOTÓZÁS</p>
+                <h3>Tóth János Photography</h3>
+              </div>
+              <span class="project-year">2026</span>
+            </div>
+            <p class="project-description">Képközpontú bemutatkozó oldal esküvői és családi fotózáshoz.</p>
           </a>
         </div>
-
-        <h3
-          class="text-2xl font-bold mb-10 text-slate-600 uppercase tracking-widest"
-        >
-          Demo Megoldások
-        </h3>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 opacity-60">
-          {
-            ["Építőipar", "Ingatlan", "Gastro"].map((demo) => (
-              <div class="glass-card p-8 rounded-3xl border-dashed">
-                <h4 class="font-bold">{demo} Prototípus</h4>
-              </div>
-            ))
-          }
-        </div>
       </div>
     </section>
 
-    <section id="pricing" class="py-32 px-6 bg-slate-900/10">
-      <div class="max-w-7xl mx-auto">
-        <h2 class="text-4xl md:text-6xl font-bold mb-20 text-center">
-          Csomagok
-        </h2>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div class="glass-card p-10 rounded-[3rem] flex flex-col">
-            <h4
-              class="text-brand-light font-bold text-xs uppercase mb-4 tracking-widest"
-            >
-              Indító
-            </h4>
-            <div class="text-4xl font-bold mb-8">
-              149.000 <span class="text-sm font-normal text-slate-500">Ft</span>
-            </div>
-            <ul class="space-y-4 text-sm text-slate-400 flex-grow mb-10">
-              <li>✓ Astro 6 Weboldal</li>
-              <li>✓ Google Cégem SEO</li>
-            </ul>
-            <a
-              href="#contact"
-              class="w-full py-4 text-center rounded-2xl border border-white/5 hover:bg-white/5 transition-all"
-              >Kiválasztom</a
-            >
-          </div>
-
-          <div
-            class="glass-card p-10 rounded-[3rem] flex flex-col border-2 border-brand-blue relative transform lg:-translate-y-4"
-          >
-            <div
-              class="absolute -top-4 left-1/2 -translate-x-1/2 bg-brand-blue text-white text-[10px] px-4 py-1 rounded-full font-bold uppercase"
-            >
-              Legnépszerűbb
-            </div>
-            <h4
-              class="text-brand-light font-bold text-xs uppercase mb-4 tracking-widest"
-            >
-              Növekedési
-            </h4>
-            <div class="text-4xl font-bold mb-8">
-              299.000 <span class="text-sm font-normal text-slate-500">Ft</span>
-            </div>
-            <ul class="space-y-4 text-sm text-slate-200 flex-grow mb-10">
-              <li>✓ Minden, ami az Indító</li>
-              <li>✓ Automata Naptár</li>
-              <li>✓ Meta Pixel & Tracking</li>
-            </ul>
-            <a
-              href="#contact"
-              class="w-full py-4 text-center rounded-2xl bg-brand-blue text-white font-bold hover:bg-blue-500 transition-all"
-              >Ezt akarom</a
-            >
-          </div>
-
-          <div class="glass-card p-10 rounded-[3rem] flex flex-col">
-            <h4
-              class="text-brand-light font-bold text-xs uppercase mb-4 tracking-widest"
-            >
-              Dominancia
-            </h4>
-            <div class="text-4xl font-bold mb-8">
-              449.000 <span class="text-sm font-normal text-slate-500">Ft</span>
-            </div>
-            <ul class="space-y-4 text-sm text-slate-400 flex-grow mb-10">
-              <li>✓ Minden, ami a Növekedési</li>
-              <li>✓ Egyedi CRUD Admin</li>
-            </ul>
-            <a
-              href="#contact"
-              class="w-full py-4 text-center rounded-2xl border border-white/5 hover:bg-white/5 transition-all"
-              >Érdekel</a
-            >
-          </div>
-
-          <div class="glass-card p-10 rounded-[3rem] flex flex-col">
-            <h4
-              class="text-brand-light font-bold text-xs uppercase mb-4 tracking-widest"
-            >
-              Egyedi
-            </h4>
-            <div class="text-2xl font-bold mb-10">Vállalati</div>
-            <p class="text-sm text-slate-500 mb-10">
-              Havi hirdetéskezelés és skálázás.
-            </p>
-            <a
-              href="#contact"
-              class="w-full py-4 text-center rounded-2xl border border-brand-blue/30 text-brand-light font-bold"
-              >Konzultáció</a
-            >
-          </div>
-        </div>
+    <section class="approach section-shell section-space">
+      <div class="approach-title">
+        <p class="eyebrow">A KÖZÖS MUNKA</p>
+        <h2>Egyszerűen,<br />lépésről lépésre.</h2>
       </div>
-    </section>
-
-    <section id="tips" class="py-32 px-6">
-      <div class="max-w-7xl mx-auto">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-20">
-          <div>
-            <h2 class="text-4xl font-bold mb-10">A "Build in Public" vízió</h2>
-            <p class="text-slate-400 text-lg leading-relaxed mb-6">
-              Heti 48 óra munka mellett építem ezt az ügynökséget. Miért? Mert
-              hiszek abban, hogy a transzparencia és a kemény munka kifizetődik.
-            </p>
-            <p class="text-brand-blue font-bold italic underline">
-              Kövesd az utam TikTokon és Threadsen!
-            </p>
-          </div>
-          <div class="space-y-8">
-            <div class="glass-card p-8 rounded-3xl">
-              <h4 class="font-bold mb-2">A 3 másodperces szabály</h4>
-              <p class="text-sm text-slate-500">
-                Lassú oldal = Elvesztett bevétel. Mérd be az oldalad fent!
-              </p>
-            </div>
-            <div class="glass-card p-8 rounded-3xl">
-              <h4 class="font-bold mb-2">Google Térkép SEO</h4>
-              <p class="text-sm text-slate-500">
-                Helyi vállalkozóként ez az ingyen vevők forrása.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+      <ol class="approach-steps">
+        <li><span>01</span><div><h3>Megismerem az igényt</h3><p>Átbeszéljük a célt, a közönséget és a szükséges funkciókat.</p></div></li>
+        <li><span>02</span><div><h3>Megtervezem és megépítem</h3><p>Az egyeztetett irányból reszponzív, működő weboldal lesz.</p></div></li>
+        <li><span>03</span><div><h3>Átadom és finomítom</h3><p>Átnézzük együtt a részleteket, majd felkészítem az oldalt az indulásra.</p></div></li>
+      </ol>
     </section>
 
     <ContactForm client:load />
 
-    <footer class="py-20 border-t border-white/5 text-center">
-      <div class="text-white font-bold mb-4 tracking-tighter">
-        RADVÁNYI<span class="text-brand-blue">TAMÁS</span>
-      </div>
-      <p class="text-[10px] tracking-[0.4em] text-slate-600 uppercase italic">
-        Digital Growth Partner • 2026
-      </p>
+    <footer class="site-footer section-shell">
+      <a class="brand footer-brand" href="#home">RT<span>.</span></a>
+      <p>Radványi Tamás <span>·</span> Webfejlesztés</p>
+      <a href="#home">Vissza az oldal tetejére ↑</a>
     </footer>
   </main>
 </Layout>

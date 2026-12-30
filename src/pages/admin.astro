@@ -1,60 +1,99 @@
 ---
 import Layout from "../layouts/Layout.astro";
-import ProjectManager from "../components/ProjectManager";
+import {
+  ADMIN_SESSION_COOKIE,
+  isValidAdminSession,
+} from "../lib/adminAuth";
+
+export const prerender = false;
+
+if (!isValidAdminSession(Astro.cookies.get(ADMIN_SESSION_COOKIE)?.value)) {
+  return Astro.redirect("/login");
+}
 ---
 
-<Layout title="Admin Dashboard">
-  <main
-    id="admin-auth-layer"
-    class="max-w-4xl mx-auto px-6 py-20 opacity-0 transition-opacity duration-500"
-  >
-    <div class="flex justify-between items-end mb-12">
-      <div>
-        <a href="/" class="text-[#00FFCC] text-sm hover:underline"
-          >← Vissza a főoldalra</a
-        >
-        <h1
-          class="text-4xl font-bold mt-4 text-white font-black tracking-tighter"
-        >
-          ADMIN PANEL
-        </h1>
+<Layout title="Admin áttekintés | Radványi Tamás">
+  <main class="admin-page">
+    <header class="admin-header">
+      <a class="brand" href="/" aria-label="Vissza a portfólióhoz">RT<span>.</span></a>
+      <div class="admin-header-actions">
+        <span class="admin-user"><span class="admin-user-dot"></span> Admin mód</span>
+        <button class="admin-logout" type="button" id="logout-button">
+          Kijelentkezés <span aria-hidden="true">↗</span>
+        </button>
       </div>
-      <button
-        id="logout-btn"
-        class="px-4 py-2 border border-red-900/30 text-red-400 text-xs rounded-lg hover:bg-red-400/10 transition-all"
-      >
-        Kijelentkezés
-      </button>
-    </div>
+    </header>
 
-    {
-      /* Itt hívjuk meg a React komponenst (client:load kell az interakciókhoz!) */
-    }
-    <ProjectManager client:load />
+    <div class="admin-content">
+      <div class="admin-welcome">
+        <div>
+          <p class="eyebrow">PORTFÓLIÓ KEZELÉS</p>
+          <h1>Admin áttekintés<span class="accent-text">.</span></h1>
+          <p>Itt készítheted elő a portfólió tartalmának kezelését.</p>
+        </div>
+        <span class="admin-date">HELYI ELŐKÉSZÍTÉS</span>
+      </div>
+
+      <section class="admin-summary" aria-label="Admin állapot">
+        <article class="admin-stat">
+          <span class="admin-stat-icon">01</span>
+          <p>Belépés</p>
+          <strong>Aktív</strong>
+          <span class="admin-stat-detail">Szerveroldali munkamenet</span>
+        </article>
+        <article class="admin-stat admin-stat-pending">
+          <span class="admin-stat-icon">02</span>
+          <p>Adatbázis</p>
+          <strong>Nincs csatlakoztatva</strong>
+          <span class="admin-stat-detail">Projektmentés jelenleg kikapcsolva</span>
+        </article>
+        <article class="admin-stat">
+          <span class="admin-stat-icon">03</span>
+          <p>Publikus portfólió</p>
+          <strong>Elérhető</strong>
+          <span class="admin-stat-detail">A főoldali projektek továbbra is láthatók</span>
+        </article>
+      </section>
+
+      <section class="admin-setup">
+        <div class="admin-setup-mark" aria-hidden="true">↗</div>
+        <div class="admin-setup-copy">
+          <p class="eyebrow">KÖVETKEZŐ LÉPÉS</p>
+          <h2>Az admin felület készen áll az adatbázisra.</h2>
+          <p>
+            Amíg nincs csatlakoztatva adatbázis, ezen az oldalon a projektadatok
+            módosítása nem aktív. A Supabase bekötése után itt lehet majd
+            kezelni a projekteket és a hozzájuk tartozó képeket.
+          </p>
+          <ul class="admin-checklist">
+            <li><span>01</span> Supabase projekt és környezeti változók</li>
+            <li><span>02</span> Projekttábla és hozzáférési szabályok</li>
+            <li><span>03</span> Képtárhely és admin műveletek</li>
+          </ul>
+        </div>
+        <div class="admin-setup-aside">
+          <span class="setup-indicator"></span>
+          <span>Adatbázisra vár</span>
+        </div>
+      </section>
+
+      <a class="admin-back-link" href="/">← Vissza a publikus oldalra</a>
+    </div>
   </main>
 </Layout>
 
 <script>
-  import { supabase } from "../lib/supabase";
+  const logoutButton = document.querySelector<HTMLButtonElement>("#logout-button");
 
-  // Auth ellenőrzés
-  const adminLayer = document.getElementById("admin-auth-layer");
-
-  const checkSession = async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) {
-      window.location.href = "/login";
-    } else {
-      adminLayer?.classList.remove("opacity-0");
+  logoutButton?.addEventListener("click", async () => {
+    logoutButton.disabled = true;
+    try {
+      const response = await fetch("/api/admin/logout", { method: "POST" });
+      if (!response.ok) throw new Error("A kijelentkezés nem sikerült.");
+      window.location.assign("/login");
+    } catch (error) {
+      console.error("Admin kijelentkezés sikertelen:", error);
+      logoutButton.disabled = false;
     }
-  };
-  checkSession();
-
-  // Kijelentkezés
-  document.getElementById("logout-btn")?.addEventListener("click", async () => {
-    await supabase.auth.signOut();
-    window.location.href = "/login";
   });
 </script>
