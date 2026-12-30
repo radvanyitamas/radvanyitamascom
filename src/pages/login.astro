@@ -7,6 +7,10 @@ export const prerender = false;
 
 Astro.response.headers.set("Cache-Control", "private, no-store");
 
+if (Astro.url.searchParams.has("password")) {
+  return Astro.redirect("/login", 303);
+}
+
 const supabase = createSupabaseServerClient(
   Astro.cookies,
   Astro.request.headers,
@@ -31,7 +35,7 @@ if (user?.email?.toLowerCase() === ADMIN_EMAIL) {
         <a class="auth-back-link" href="/">← Vissza a portfólióhoz</a>
       </section>
 
-      <form class="auth-card" id="login-form">
+      <form class="auth-card" id="login-form" method="post" action="/login">
         <div class="auth-card-heading">
           <span class="auth-lock" aria-hidden="true">↗</span>
           <div>
