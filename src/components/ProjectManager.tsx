@@ -1,21 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
-
-type Project = {
-  id: number;
-  title: string;
-  description: string;
-  category: string;
-  tech_stack: string[] | null;
-  live_link: string | null;
-  image_url: string | null;
-};
+import { PROJECT_STATUSES, type PortfolioProject, type ProjectStatus } from "../lib/projects";
 
 const IMAGE_BUCKET = "project-images";
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object" && "message" in error) return String((error as { message: unknown }).message);
+  try { return JSON.stringify(error); } catch { return String(error); }
 }
 
 function getImagePath(imageUrl: string | null) {
@@ -34,13 +27,15 @@ function getImagePath(imageUrl: string | null) {
 }
 
 export default function ProjectManager() {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<PortfolioProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("Web App");
+  const [status, setStatus] = useState<ProjectStatus>("in_progress");
+  const [isVisible, setIsVisible] = useState(true);
   const [techStack, setTechStack] = useState("");
   const [liveLink, setLiveLink] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -59,12 +54,12 @@ export default function ProjectManager() {
     try {
       const { data, error } = await supabase
         .from("projects")
-        .select("id, title, description, category, tech_stack, live_link, image_url")
-        .order("created_at", { ascending: false });
+        .select("id, created_at, title, description, category, tech_stack, live_link, image_url, status, is_visible")
+        .order("created_at", { ascending: true });
 
       if (error) throw error;
 
-      setProjects((data ?? []) as Project[]);
+      setProjects((data ?? []) as PortfolioProject[]);
     } catch (error) {
       setLoadError(`A projektek betöltése nem sikerült: ${getErrorMessage(error)}`);
     } finally {
@@ -77,6 +72,8 @@ export default function ProjectManager() {
     setTitle("");
     setDescription("");
     setCategory("Web App");
+    setStatus("in_progress");
+    setIsVisible(true);
     setTechStack("");
     setLiveLink("");
     setImageFile(null);
@@ -86,11 +83,13 @@ export default function ProjectManager() {
     if (fileInput) fileInput.value = "";
   }
 
-  function startEditing(project: Project) {
+  function startEditing(project: PortfolioProject) {
     setEditingId(project.id);
     setTitle(project.title);
-    setDescription(project.description);
-    setCategory(project.category);
+    setDescription(project.description ?? "");
+    setCategory(project.category ?? "Web App");
+    setStatus(project.status);
+    setIsVisible(project.is_visible);
     setTechStack(project.tech_stack?.join(", ") ?? "");
     setLiveLink(project.live_link ?? "");
     setImageFile(null);
@@ -138,6 +137,8 @@ export default function ProjectManager() {
         title: title.trim(),
         description: description.trim(),
         category,
+        status,
+        is_visible: isVisible,
         live_link: liveLink.trim() || null,
         tech_stack: techStack.split(",").map((item) => item.trim()).filter(Boolean),
         image_url: nextImageUrl || null,
@@ -191,7 +192,7 @@ export default function ProjectManager() {
     }
   }
 
-  async function handleDelete(project: Project) {
+  async function handleDelete(project: PortfolioProject) {
     if (!window.confirm(`Biztosan törlöd a(z) „${project.title}” projektet?`)) return;
 
     setErrorMessage("");
@@ -252,6 +253,22 @@ export default function ProjectManager() {
               <option value="Egyedi Rendszer">Egyedi rendszer</option>
             </select>
           </label>
+          <label>
+            <span>Projekt állapota</span>
+            <select value={status} onChange={(event) => setStatus(event.target.value as ProjectStatus)}>
+              {PROJECT_STATUSES.map((projectStatus) => (
+                <option key={projectStatus.value} value={projectStatus.value}>{projectStatus.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="project-visibility-field">
+            <input
+              type="checkbox"
+              checked={isVisible}
+              onChange={(event) => setIsVisible(event.target.checked)}
+            />
+            <span>Jelenjen meg a főoldalon</span>
+          </label>
           <label className="project-form-wide">
             <span>Leírás</span>
             <textarea value={description} onChange={(event) => setDescription(event.target.value)} required maxLength={2000} rows={4} />
@@ -309,7 +326,10 @@ export default function ProjectManager() {
               )}
               <div className="project-row-details">
                 <h4>{project.title}</h4>
-                <p>{project.category}</p>
+                <p>
+                  {project.category} · {PROJECT_STATUSES.find((item) => item.value === project.status)?.label ?? project.status}
+                  {project.is_visible ? " · Főoldalon látható" : " · Rejtett"}
+                </p>
               </div>
               <div className="project-row-actions">
                 <button type="button" onClick={() => startEditing(project)}>Szerkesztés</button>
