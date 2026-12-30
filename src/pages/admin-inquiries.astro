@@ -1,0 +1,1190 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { ADMIN_EMAIL } from "../lib/adminAuth";
+import { createSupabaseServerClient } from "../lib/supabaseServer";
+
+export const prerender = false;
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+type InquiryStatus = "new" | "read" | "processed";
+type InquiryFilter = "all" | InquiryStatus | "archived";
+
+type Inquiry = {
+  id: string;
+  name: string;
+  email: string;
+  message: string;
+  status: InquiryStatus;
+  source: string;
+  read_at: string | null;
+  processed_at: string | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type InquiryReply = {
+  id: string;
+  inquiry_id: string;
+  subject: string;
+  message: string;
+  sent_at: string;
+  created_at: string;
+};
+
+const supabase = createSupabaseServerClient(
+  Astro.cookies,
+  Astro.request.headers,
+  Astro.response.headers,
+);
+
+const {
+  data: { user },
+  error: userError,
+} = await supabase.auth.getUser();
+
+if (userError) {
+  console.error(
+    "Supabase admin munkamenet ellenőrzése sikertelen:",
+    userError.message,
+  );
+}
+
+if (user?.email?.toLowerCase() !== ADMIN_EMAIL) {
+  return Astro.redirect("/login");
+}
+
+const statusParam = Astro.url.searchParams.get("status");
+const activeFilter: InquiryFilter =
+  statusParam === "new" ||
+  statusParam === "read" ||
+  statusParam === "processed" ||
+  statusParam === "archived"
+    ? statusParam
+    : "all";
+
+const searchQuery = (Astro.url.searchParams.get("q") ?? "")
+  .trim()
+  .slice(0, 100);
+
+const selectedId = Astro.url.searchParams.get("id");
+
+// Megnyitáskor az új megkeresés olvasott státuszt kap.
+if (selectedId) {
+  const { error: markReadError } = await supabase
+    .from("contact_inquiries")
+    .update({
+      status: "read",
+      read_at: new Date().toISOString(),
+    })
+    .eq("id", selectedId)
+    .eq("status", "new");
+
+  if (markReadError) {
+    console.error(
+      "Megkeresés olvasottra állítása sikertelen:",
+      markReadError.message,
+    );
+  }
+}
+
+const { data: statusRows, error: statusError } = await supabase
+  .from("contact_inquiries")
+  .select("status, archived_at");
+
+const counts: Record<InquiryFilter, number> = {
+  all: 0,
+  new: 0,
+  read: 0,
+  processed: 0,
+  archived: 0,
+};
+
+for (const row of statusRows ?? []) {
+  if (row.archived_at) {
+    counts.archived += 1;
+    continue;
+  }
+
+  counts.all += 1;
+
+  if (row.status === "new" || row.status === "read" || row.status === "processed") {
+    counts[row.status] += 1;
+  }
+}
+
+let inquiriesQuery = supabase
+  .from("contact_inquiries")
+  .select(
+    "id, name, email, message, status, source, read_at, processed_at, archived_at, created_at, updated_at",
+  )
+  .order("created_at", { ascending: false })
+  .limit(1000);
+
+if (activeFilter === "archived") {
+  inquiriesQuery = inquiriesQuery.not("archived_at", "is", null);
+} else {
+  inquiriesQuery = inquiriesQuery.is("archived_at", null);
+
+  if (activeFilter !== "all") {
+    inquiriesQuery = inquiriesQuery.eq("status", activeFilter);
+  }
+}
+
+const { data: inquiriesData, error: inquiriesError } = await inquiriesQuery;
+const allInquiries = (inquiriesData ?? []) as Inquiry[];
+
+function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+const normalizedSearchQuery = normalizeSearch(searchQuery);
+
+const inquiries = (
+  normalizedSearchQuery
+    ? allInquiries.filter(
+        (inquiry) =>
+          normalizeSearch(inquiry.name).includes(normalizedSearchQuery) ||
+          normalizeSearch(inquiry.email).includes(normalizedSearchQuery),
+      )
+    : allInquiries
+).slice(0, 200);
+
+let selectedInquiry: Inquiry | null =
+  inquiries.find((inquiry) => inquiry.id === selectedId) ?? null;
+
+if (selectedId && !selectedInquiry) {
+  const { data: selectedData } = await supabase
+    .from("contact_inquiries")
+    .select(
+      "id, name, email, message, status, source, read_at, processed_at, archived_at, created_at, updated_at",
+    )
+    .eq("id", selectedId)
+    .single();
+
+  selectedInquiry = (selectedData as Inquiry | null) ?? null;
+}
+
+let replies: InquiryReply[] = [];
+
+if (selectedInquiry) {
+  const { data: repliesData, error: repliesError } = await supabase
+    .from("contact_inquiry_replies")
+    .select("id, inquiry_id, subject, message, sent_at, created_at")
+    .eq("inquiry_id", selectedInquiry.id)
+    .order("created_at", { ascending: true });
+
+  if (repliesError) {
+    console.error("Válaszok betöltése sikertelen:", repliesError.message);
+  }
+
+  replies = (repliesData ?? []) as InquiryReply[];
+}
+
+const tableError = statusError || inquiriesError;
+
+const filters: { value: InquiryFilter; label: string }[] = [
+  { value: "all", label: "Összes" },
+  { value: "new", label: "Új" },
+  { value: "read", label: "Olvasott" },
+  { value: "processed", label: "Feldolgozott" },
+  { value: "archived", label: "Archivált" },
+];
+
+function filterHref(filter: InquiryFilter) {
+  const params = new URLSearchParams({ status: filter });
+  if (searchQuery) params.set("q", searchQuery);
+  return `/admin-inquiries?${params.toString()}`;
+}
+
+function inquiryHref(id: string) {
+  const params = new URLSearchParams({ status: activeFilter, id });
+  if (searchQuery) params.set("q", searchQuery);
+  return `/admin-inquiries?${params.toString()}`;
+}
+
+function statusLabel(status: InquiryStatus) {
+  if (status === "new") return "Új";
+  if (status === "read") return "Olvasott";
+  return "Feldolgozott";
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("hu-HU", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Budapest",
+  }).format(new Date(value));
+}
+---
+
+<Layout title="Megkeresések | Radványi Tamás">
+  <main class="admin-page">
+    <header class="admin-header">
+      <a class="brand" href="/" aria-label="Vissza a portfólióhoz">
+        RT<span>.</span>
+      </a>
+      <div class="admin-header-actions">
+        <span class="admin-user">
+          <span class="admin-user-dot"></span> Admin mód
+        </span>
+        <button class="admin-logout" type="button" id="logout-button">
+          Kijelentkezés <span aria-hidden="true">↗</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="admin-content">
+      <div class="admin-welcome">
+        <div>
+          <nav class="admin-section-nav" aria-label="Admin részek">
+            <a class="admin-section-button" href="/admin">
+              Portfólió kezelés
+            </a>
+            <a
+              class="admin-section-button is-active"
+              href="/admin-inquiries"
+              aria-current="page"
+            >
+              Megkeresés kezelés
+              {counts.new > 0 && (
+                <span class="admin-section-badge">{counts.new}</span>
+              )}
+            </a>
+          </nav>
+          <h1>Megkeresések<span class="accent-text">.</span></h1>
+          <p>A kapcsolati űrlapon érkezett üzenetek egy helyen.</p>
+        </div>
+        <span class="admin-date">SUPABASE INBOX</span>
+      </div>
+
+      <section class="admin-summary" aria-label="Megkeresések állapota">
+        <article class="admin-stat">
+          <span class="admin-stat-icon">01</span>
+          <p>Összes megkeresés</p>
+          <strong>{counts.all}</strong>
+          <span class="admin-stat-detail">Archiváltak nélkül</span>
+        </article>
+        <article class="admin-stat">
+          <span class="admin-stat-icon">02</span>
+          <p>Új, olvasatlan</p>
+          <strong>{counts.new}</strong>
+          <span class="admin-stat-detail">Még nem nyitottad meg őket</span>
+        </article>
+        <article class="admin-stat">
+          <span class="admin-stat-icon">03</span>
+          <p>Feldolgozott</p>
+          <strong>{counts.processed}</strong>
+          <span class="admin-stat-detail">Válasz e-mail elküldve</span>
+        </article>
+      </section>
+
+      {tableError ? (
+        <section class="inquiries-empty">
+          <p class="eyebrow">ADATBÁZIS HIBA</p>
+          <h2>Nem sikerült betölteni a megkereséseket.</h2>
+          <p>{tableError.message}</p>
+          <p>
+            Ellenőrizd, hogy lefuttattad-e a contact-inquiries.sql és az
+            add-archived-to-contact-inquiries.sql scriptet a Supabase SQL
+            Editorban.
+          </p>
+        </section>
+      ) : (
+        <>
+          <div class="inquiry-toolbar">
+            <form
+              class="inquiry-search"
+              method="get"
+              action="/admin-inquiries"
+              role="search"
+            >
+              <input
+                type="hidden"
+                name="status"
+                value={activeFilter === "archived" ? "archived" : "all"}
+              />
+              <label class="sr-only" for="inquiry-search-input">
+                Keresés név vagy e-mail cím alapján
+              </label>
+              <input
+                id="inquiry-search-input"
+                type="search"
+                name="q"
+                value={searchQuery}
+                placeholder="Keresés név vagy e-mail cím alapján..."
+                autocomplete="off"
+              />
+              <button type="submit">Keresés</button>
+              {searchQuery && (
+                <a
+                  class="inquiry-search-clear"
+                  href={`/admin-inquiries?status=${activeFilter}`}
+                >
+                  Törlés
+                </a>
+              )}
+            </form>
+
+            <nav class="inquiry-filters" aria-label="Megkeresések szűrése">
+              {filters.map((filter) => (
+                <a
+                  class={`inquiry-filter ${activeFilter === filter.value ? "is-active" : ""}`}
+                  href={filterHref(filter.value)}
+                  aria-current={activeFilter === filter.value ? "page" : undefined}
+                >
+                  {filter.label}
+                  <span>{counts[filter.value]}</span>
+                </a>
+              ))}
+            </nav>
+
+            {searchQuery && (
+              <p class="inquiry-search-result">
+                {inquiries.length} találat erre: <strong>„{searchQuery}”</strong>
+                {activeFilter === "archived"
+                  ? " az archiváltak között."
+                  : activeFilter === "all"
+                    ? " az összes aktív megkeresés között."
+                    : " ebben a szűrőben."}
+              </p>
+            )}
+
+            <p
+              class="inquiry-archive-feedback"
+              id="archive-feedback"
+              role="status"
+              aria-live="polite"
+            ></p>
+          </div>
+
+          <section class="inquiries-layout">
+            <div class="inquiry-list" aria-label="Megkeresések listája">
+              {inquiries.length === 0 ? (
+                <div class="inquiries-empty inquiries-empty-small">
+                  <h2>
+                    {searchQuery
+                      ? "Nincs találat a keresésre."
+                      : "Nincs ilyen megkeresés."}
+                  </h2>
+                  <p>
+                    {searchQuery
+                      ? "Próbáld meg a név vagy az e-mail cím egy másik részletével."
+                      : activeFilter === "archived"
+                        ? "Még nincs archivált megkeresésed."
+                        : "Ebben a státuszban jelenleg üres a lista."}
+                  </p>
+                </div>
+              ) : (
+                inquiries.map((inquiry) => (
+                  <article
+                    class={`inquiry-card ${selectedInquiry?.id === inquiry.id ? "is-selected" : ""} ${inquiry.status === "new" && !inquiry.archived_at ? "is-new" : ""}`}
+                  >
+                    <a class="inquiry-card-main" href={inquiryHref(inquiry.id)}>
+                      <span class="inquiry-card-top">
+                        <strong>{inquiry.name}</strong>
+                        <span class="inquiry-card-badges">
+                          <span class={`inquiry-status is-${inquiry.status}`}>
+                            {statusLabel(inquiry.status)}
+                          </span>
+                          {inquiry.archived_at && (
+                            <span class="inquiry-status is-archived">
+                              Archivált
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <span class="inquiry-card-email">{inquiry.email}</span>
+                      <span class="inquiry-card-message">{inquiry.message}</span>
+                    </a>
+                    <div class="inquiry-card-actions">
+                      <span class="inquiry-card-date">
+                        {formatDate(inquiry.created_at)}
+                      </span>
+                      <button
+                        class="inquiry-archive-button"
+                        type="button"
+                        data-archive-inquiry={inquiry.id}
+                        data-archived={inquiry.archived_at ? "true" : "false"}
+                      >
+                        {inquiry.archived_at ? "Visszaállítás" : "Archiválás"}
+                      </button>
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
+
+            <article class="inquiry-detail">
+              {selectedInquiry ? (
+                <>
+                  <div class="inquiry-detail-header">
+                    <div>
+                      <p class="eyebrow">MEGKERESÉS</p>
+                      <h2>{selectedInquiry.name}</h2>
+                      <a href={`mailto:${selectedInquiry.email}`}>
+                        {selectedInquiry.email}
+                      </a>
+                    </div>
+                    <div class="inquiry-detail-actions">
+                      <span class="inquiry-card-badges">
+                        <span class={`inquiry-status is-${selectedInquiry.status}`}>
+                          {statusLabel(selectedInquiry.status)}
+                        </span>
+                        {selectedInquiry.archived_at && (
+                          <span class="inquiry-status is-archived">
+                            Archivált
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        class="inquiry-archive-button"
+                        type="button"
+                        data-archive-inquiry={selectedInquiry.id}
+                        data-archived={selectedInquiry.archived_at ? "true" : "false"}
+                      >
+                        {selectedInquiry.archived_at
+                          ? "Visszaállítás"
+                          : "Archiválás"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <p class="inquiry-detail-date">
+                    Érkezett: {formatDate(selectedInquiry.created_at)}
+                    {selectedInquiry.archived_at &&
+                      ` · Archiválva: ${formatDate(selectedInquiry.archived_at)}`}
+                  </p>
+
+                  <div class="inquiry-message">{selectedInquiry.message}</div>
+
+                  {replies.length > 0 && (
+                    <section class="inquiry-replies">
+                      <h3>Elküldött válaszok</h3>
+                      {replies.map((reply) => (
+                        <article class="inquiry-reply">
+                          <p class="inquiry-reply-meta">
+                            {formatDate(reply.sent_at)} · {reply.subject}
+                          </p>
+                          <div>{reply.message}</div>
+                        </article>
+                      ))}
+                    </section>
+                  )}
+
+                  {selectedInquiry.archived_at ? (
+                    <div class="inquiry-archived-notice">
+                      <strong>Ez a megkeresés archiválva van.</strong>
+                      <p>
+                        Válaszoláshoz állítsd vissza az aktív megkeresések
+                        közé a Visszaállítás gombbal.
+                      </p>
+                    </div>
+                  ) : (
+                  <form
+                    class="inquiry-reply-form"
+                    id="reply-form"
+                    data-inquiry-id={selectedInquiry.id}
+                  >
+                    <label for="reply-message">
+                      {selectedInquiry.status === "processed"
+                        ? "Újabb válasz küldése"
+                        : "Válasz küldése"}
+                    </label>
+                    <textarea
+                      id="reply-message"
+                      name="message"
+                      rows="7"
+                      maxlength="10000"
+                      placeholder="Írd meg a válaszod..."
+                      required
+                    ></textarea>
+                    <p
+                      class="inquiry-reply-feedback"
+                      id="reply-feedback"
+                      role="status"
+                      aria-live="polite"
+                    ></p>
+                    <button type="submit" id="reply-button">
+                      Válasz elküldése <span aria-hidden="true">↗</span>
+                    </button>
+                    <p class="inquiry-reply-note">
+                      A válasz a kapcsolat@radvanyitamas.hu címről megy ki, a
+                      megkeresés pedig feldolgozott státuszt kap.
+                    </p>
+                  </form>
+                  )}
+                </>
+              ) : (
+                <div class="inquiries-empty inquiries-empty-small">
+                  <p class="eyebrow">MEGKERESÉSEK</p>
+                  <h2>Válassz ki egy üzenetet.</h2>
+                  <p>
+                    A bal oldali listából megnyitva itt olvashatod el és
+                    válaszolhatsz rá.
+                  </p>
+                </div>
+              )}
+            </article>
+          </section>
+        </>
+      )}
+
+      <a class="admin-back-link" href="/">← Vissza a publikus oldalra</a>
+    </div>
+  </main>
+</Layout>
+
+<style>
+  .admin-section-nav {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 28px;
+    padding: 6px;
+    border: 1px solid rgba(23, 21, 18, 0.14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.72);
+  }
+
+  .admin-section-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    border-radius: 999px;
+    color: #171512;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-decoration: none;
+    text-transform: uppercase;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  }
+
+  .admin-section-button:hover {
+    transform: translateY(-1px);
+  }
+
+  .admin-section-button.is-active {
+    background: #171512;
+    color: #fff;
+  }
+
+  .admin-section-badge {
+    display: inline-grid;
+    min-width: 24px;
+    height: 24px;
+    place-items: center;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #f06423;
+    color: #fff;
+    font-size: 0.75rem;
+    letter-spacing: 0;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .inquiry-toolbar {
+    margin: 34px 0 22px;
+  }
+
+  .inquiry-search {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .inquiry-search input[type="search"] {
+    flex: 1 1 320px;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 14px 20px;
+    border: 1px solid rgba(23, 21, 18, 0.18);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.86);
+    color: #171512;
+    font: inherit;
+  }
+
+  .inquiry-search input[type="search"]:focus {
+    border-color: #f06423;
+    outline: 3px solid rgba(240, 100, 35, 0.18);
+  }
+
+  .inquiry-search button {
+    padding: 14px 24px;
+    border: 0;
+    border-radius: 999px;
+    background: #171512;
+    color: #fff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .inquiry-search-clear {
+    padding: 13px 18px;
+    border: 1px solid rgba(23, 21, 18, 0.16);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.72);
+    color: #171512;
+    font-weight: 750;
+    text-decoration: none;
+  }
+
+  .inquiry-search-result {
+    margin: 16px 0 0;
+    color: rgba(23, 21, 18, 0.68);
+  }
+
+  .inquiry-archive-feedback {
+    min-height: 1.4em;
+    margin: 10px 0 0;
+    font-weight: 700;
+  }
+
+  .inquiry-archive-feedback.is-error {
+    color: #b42318;
+  }
+
+  .inquiry-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 16px 0 0;
+  }
+
+  .inquiry-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 17px;
+    border: 1px solid rgba(23, 21, 18, 0.16);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.72);
+    color: #171512;
+    font-weight: 750;
+    text-decoration: none;
+  }
+
+  .inquiry-filter span {
+    display: inline-grid;
+    min-width: 24px;
+    height: 24px;
+    place-items: center;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: rgba(23, 21, 18, 0.08);
+    font-size: 0.78rem;
+  }
+
+  .inquiry-filter.is-active {
+    border-color: #171512;
+    background: #171512;
+    color: #fff;
+  }
+
+  .inquiry-filter.is-active span {
+    background: #f06423;
+    color: #fff;
+  }
+
+  .inquiries-layout {
+    display: grid;
+    grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.35fr);
+    gap: 22px;
+    align-items: start;
+  }
+
+  .inquiry-list {
+    display: grid;
+    gap: 14px;
+  }
+
+  .inquiry-card {
+    overflow: hidden;
+    border: 1px solid rgba(23, 21, 18, 0.13);
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.78);
+    color: #171512;
+    transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .inquiry-card-main {
+    display: grid;
+    gap: 8px;
+    padding: 22px 22px 10px;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .inquiry-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 6px 22px 18px;
+  }
+
+  .inquiry-card-badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+
+  .inquiry-archive-button {
+    flex: 0 0 auto;
+    padding: 9px 15px;
+    border: 1px solid rgba(23, 21, 18, 0.18);
+    border-radius: 999px;
+    background: transparent;
+    color: #171512;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .inquiry-archive-button:hover {
+    border-color: #171512;
+    background: #171512;
+    color: #fff;
+  }
+
+  .inquiry-archive-button:disabled {
+    cursor: wait;
+    opacity: 0.62;
+  }
+
+  .inquiry-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(23, 21, 18, 0.32);
+  }
+
+  .inquiry-card.is-selected {
+    border-color: #171512;
+    box-shadow: 0 18px 45px rgba(23, 21, 18, 0.1);
+  }
+
+  .inquiry-card.is-new {
+    border-left: 6px solid #f06423;
+  }
+
+  .inquiry-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .inquiry-card-top strong {
+    font-size: 1.08rem;
+  }
+
+  .inquiry-card-email,
+  .inquiry-card-date {
+    color: rgba(23, 21, 18, 0.62);
+    font-size: 0.92rem;
+  }
+
+  .inquiry-card-message {
+    display: -webkit-box;
+    overflow: hidden;
+    color: rgba(23, 21, 18, 0.78);
+    line-height: 1.55;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
+  .inquiry-status {
+    flex: 0 0 auto;
+    padding: 6px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 850;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .inquiry-status.is-new {
+    background: #f06423;
+    color: #fff;
+  }
+
+  .inquiry-status.is-read {
+    background: rgba(23, 21, 18, 0.1);
+    color: #171512;
+  }
+
+  .inquiry-status.is-processed {
+    background: #dff3e4;
+    color: #176b35;
+  }
+
+  .inquiry-status.is-archived {
+    background: #e8e2d8;
+    color: #5f574c;
+  }
+
+  .inquiry-detail-actions {
+    display: grid;
+    justify-items: end;
+    gap: 12px;
+  }
+
+  .inquiry-archived-notice {
+    margin-top: 36px;
+    padding: 24px;
+    border: 1px solid rgba(23, 21, 18, 0.12);
+    border-radius: 22px;
+    background: #f7f5f0;
+    line-height: 1.6;
+  }
+
+  .inquiry-archived-notice p {
+    margin: 8px 0 0;
+    color: rgba(23, 21, 18, 0.68);
+  }
+
+  .inquiry-detail,
+  .inquiries-empty {
+    padding: clamp(26px, 4vw, 42px);
+    border: 1px solid rgba(23, 21, 18, 0.13);
+    border-radius: 30px;
+    background: rgba(255, 255, 255, 0.86);
+  }
+
+  .inquiry-detail {
+    position: sticky;
+    top: 24px;
+  }
+
+  .inquiry-detail-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .inquiry-detail-header h2 {
+    margin: 8px 0;
+    font-size: clamp(2rem, 4vw, 3.4rem);
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+
+  .inquiry-detail-header a {
+    color: #171512;
+    text-decoration-color: #f06423;
+    text-underline-offset: 4px;
+  }
+
+  .inquiry-detail-date {
+    color: rgba(23, 21, 18, 0.62);
+  }
+
+  .inquiry-message {
+    white-space: pre-wrap;
+    margin-top: 24px;
+    padding: 24px;
+    border: 1px solid rgba(23, 21, 18, 0.1);
+    border-radius: 22px;
+    background: #f7f5f0;
+    font-size: 1.05rem;
+    line-height: 1.7;
+  }
+
+  .inquiry-replies {
+    margin-top: 34px;
+  }
+
+  .inquiry-replies h3 {
+    margin-bottom: 14px;
+  }
+
+  .inquiry-reply {
+    white-space: pre-wrap;
+    margin-top: 12px;
+    padding: 20px;
+    border-left: 5px solid #f06423;
+    border-radius: 18px;
+    background: #fff;
+    line-height: 1.65;
+  }
+
+  .inquiry-reply-meta {
+    margin-top: 0;
+    color: rgba(23, 21, 18, 0.58);
+    font-size: 0.88rem;
+  }
+
+  .inquiry-reply-form {
+    display: grid;
+    gap: 14px;
+    margin-top: 36px;
+    padding-top: 30px;
+    border-top: 1px solid rgba(23, 21, 18, 0.12);
+  }
+
+  .inquiry-reply-form label {
+    font-size: 1.15rem;
+    font-weight: 800;
+  }
+
+  .inquiry-reply-form textarea {
+    width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+    padding: 18px;
+    border: 1px solid rgba(23, 21, 18, 0.18);
+    border-radius: 20px;
+    background: #fff;
+    color: #171512;
+    font: inherit;
+    line-height: 1.6;
+  }
+
+  .inquiry-reply-form textarea:focus {
+    border-color: #f06423;
+    outline: 3px solid rgba(240, 100, 35, 0.18);
+  }
+
+  .inquiry-reply-form button {
+    justify-self: start;
+    padding: 15px 24px;
+    border: 0;
+    border-radius: 999px;
+    background: #171512;
+    color: #fff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .inquiry-reply-form button:disabled {
+    cursor: wait;
+    opacity: 0.62;
+  }
+
+  .inquiry-reply-feedback {
+    min-height: 1.4em;
+    margin: 0;
+    font-weight: 700;
+  }
+
+  .inquiry-reply-feedback.is-error {
+    color: #b42318;
+  }
+
+  .inquiry-reply-feedback.is-success {
+    color: #176b35;
+  }
+
+  .inquiry-reply-note {
+    margin: 0;
+    color: rgba(23, 21, 18, 0.62);
+    line-height: 1.55;
+  }
+
+  .inquiries-empty-small {
+    min-height: 220px;
+  }
+
+  @media (max-width: 980px) {
+    .inquiries-layout {
+      grid-template-columns: 1fr;
+    }
+
+    .inquiry-detail {
+      position: static;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .admin-section-nav {
+      display: flex;
+      border-radius: 24px;
+    }
+
+    .admin-section-button {
+      flex: 1;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .inquiry-detail-header {
+      flex-direction: column;
+    }
+
+    .inquiry-detail-actions {
+      justify-items: start;
+    }
+
+    .inquiry-card-badges {
+      justify-content: flex-start;
+    }
+
+    .inquiry-search button,
+    .inquiry-search-clear {
+      flex: 1;
+      text-align: center;
+    }
+  }
+</style>
+
+<script>
+  import { supabase } from "../lib/supabase";
+
+  const logoutButton =
+    document.querySelector<HTMLButtonElement>("#logout-button");
+
+  logoutButton?.addEventListener("click", async () => {
+    logoutButton.disabled = true;
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      window.location.assign("/login");
+    } catch (error) {
+      console.error("Admin kijelentkezés sikertelen:", error);
+      logoutButton.disabled = false;
+    }
+  });
+
+  const archiveFeedback =
+    document.querySelector<HTMLParagraphElement>("#archive-feedback");
+
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-archive-inquiry]")
+    .forEach((button) => {
+      button.addEventListener("click", async () => {
+        const inquiryId = button.dataset.archiveInquiry;
+        const shouldArchive = button.dataset.archived !== "true";
+        const originalText = button.textContent;
+
+        if (!inquiryId) return;
+
+        button.disabled = true;
+        button.textContent = shouldArchive
+          ? "Archiválás..."
+          : "Visszaállítás...";
+
+        if (archiveFeedback) {
+          archiveFeedback.textContent = "";
+          archiveFeedback.className = "inquiry-archive-feedback";
+        }
+
+        try {
+          const response = await fetch("/api/admin/archive-inquiry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ inquiryId, archived: shouldArchive }),
+          });
+
+          const result = (await response.json().catch(() => null)) as {
+            ok?: boolean;
+            error?: string;
+          } | null;
+
+          if (!response.ok || !result?.ok) {
+            throw new Error(
+              result?.error || "Az archiválás nem sikerült.",
+            );
+          }
+
+          const params = new URLSearchParams(window.location.search);
+          if (params.get("id") === inquiryId) params.delete("id");
+          if (!params.has("status")) params.set("status", "all");
+
+          window.location.assign(
+            `${window.location.pathname}?${params.toString()}`,
+          );
+        } catch (error) {
+          if (archiveFeedback) {
+            archiveFeedback.textContent =
+              error instanceof Error
+                ? error.message
+                : "Az archiválás nem sikerült.";
+            archiveFeedback.classList.add("is-error");
+          }
+          button.disabled = false;
+          button.textContent = originalText;
+        }
+      });
+    });
+
+  const replyForm = document.querySelector<HTMLFormElement>("#reply-form");
+  const replyButton =
+    document.querySelector<HTMLButtonElement>("#reply-button");
+  const replyFeedback =
+    document.querySelector<HTMLParagraphElement>("#reply-feedback");
+
+  replyForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const inquiryId = replyForm.dataset.inquiryId;
+    const formData = new FormData(replyForm);
+    const message = String(formData.get("message") ?? "").trim();
+
+    if (!inquiryId || !message || !replyButton || !replyFeedback) return;
+
+    replyButton.disabled = true;
+    replyButton.textContent = "Küldés...";
+    replyFeedback.textContent = "";
+    replyFeedback.className = "inquiry-reply-feedback";
+
+    try {
+      const response = await fetch("/api/admin/reply-inquiry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inquiryId, message }),
+      });
+
+      const result = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !result?.ok) {
+        throw new Error(result?.error || "A válasz küldése sikertelen volt.");
+      }
+
+      replyFeedback.textContent =
+        "A válasz elment, a megkeresés feldolgozott státuszt kapott.";
+      replyFeedback.classList.add("is-success");
+
+      window.setTimeout(() => {
+        window.location.assign(
+          `/admin-inquiries?status=processed&id=${inquiryId}`,
+        );
+      }, 700);
+    } catch (error) {
+      replyFeedback.textContent =
+        error instanceof Error
+          ? error.message
+          : "A válasz küldése sikertelen volt.";
+      replyFeedback.classList.add("is-error");
+      replyButton.disabled = false;
+      replyButton.innerHTML =
+        'Válasz elküldése <span aria-hidden="true">↗</span>';
+    }
+  });
+</script>

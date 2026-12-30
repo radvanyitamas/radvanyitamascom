@@ -23,6 +23,12 @@ if (user?.email?.toLowerCase() !== ADMIN_EMAIL) {
 const { count: projectCount, error: projectsTableError } = await supabase
   .from("projects")
   .select("id", { count: "exact", head: true });
+
+const { count: unreadInquiryCount } = await supabase
+  .from("contact_inquiries")
+  .select("id", { count: "exact", head: true })
+  .eq("status", "new")
+  .is("archived_at", null);
 ---
 
 <Layout title="Admin áttekintés | Radványi Tamás">
@@ -40,7 +46,17 @@ const { count: projectCount, error: projectsTableError } = await supabase
     <div class="admin-content">
       <div class="admin-welcome">
         <div>
-          <p class="eyebrow">PORTFÓLIÓ KEZELÉS</p>
+          <nav class="admin-section-nav" aria-label="Admin részek">
+            <a class="admin-section-button is-active" href="/admin" aria-current="page">
+              Portfólió kezelés
+            </a>
+            <a class="admin-section-button" href="/admin-inquiries">
+              Megkeresés kezelés
+              {(unreadInquiryCount ?? 0) > 0 && (
+                <span class="admin-section-badge">{unreadInquiryCount}</span>
+              )}
+            </a>
+          </nav>
           <h1>Admin áttekintés<span class="accent-text">.</span></h1>
           <p>Kezeld a Supabase-ben tárolt portfólióprojekteket.</p>
         </div>
@@ -80,6 +96,69 @@ const { count: projectCount, error: projectsTableError } = await supabase
     </div>
   </main>
 </Layout>
+
+<style>
+  .admin-section-nav {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 28px;
+    padding: 6px;
+    border: 1px solid rgba(23, 21, 18, 0.14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.72);
+  }
+
+  .admin-section-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    border-radius: 999px;
+    color: #171512;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-decoration: none;
+    text-transform: uppercase;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  }
+
+  .admin-section-button:hover {
+    transform: translateY(-1px);
+  }
+
+  .admin-section-button.is-active {
+    background: #171512;
+    color: #fff;
+  }
+
+  .admin-section-badge {
+    display: inline-grid;
+    min-width: 24px;
+    height: 24px;
+    place-items: center;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #f06423;
+    color: #fff;
+    font-size: 0.75rem;
+    letter-spacing: 0;
+  }
+
+  @media (max-width: 640px) {
+    .admin-section-nav {
+      display: flex;
+      border-radius: 24px;
+    }
+
+    .admin-section-button {
+      flex: 1;
+      justify-content: center;
+      text-align: center;
+    }
+  }
+</style>
 
 <script>
   import { supabase } from "../lib/supabase";

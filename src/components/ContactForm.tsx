@@ -8,17 +8,27 @@ export default function ContactForm() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setStatus("loading");
-    const formData = new FormData(e.currentTarget);
+
+    const form = e.currentTarget;
+    const formData = new FormData(form);
     const data = Object.fromEntries(formData.entries());
 
-    const res = await fetch("/api/contact", {
-      method: "POST",
-      body: JSON.stringify(data),
-      headers: { "Content-Type": "application/json" },
-    });
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        body: JSON.stringify(data),
+        headers: { "Content-Type": "application/json" },
+      });
 
-    if (res.ok) setStatus("success");
-    else setStatus("error");
+      if (!res.ok) {
+        throw new Error("Az üzenet küldése sikertelen volt.");
+      }
+
+      form.reset();
+      setStatus("success");
+    } catch {
+      setStatus("error");
+    }
   }
 
   return (
@@ -41,14 +51,40 @@ export default function ContactForm() {
 
         {status !== "success" && (
           <form onSubmit={handleSubmit} className="contact-form">
-            <input name="name" type="text" placeholder="Neved" required />
-            <input name="email" type="email" placeholder="E-mail címed" required />
+            <input
+              name="name"
+              type="text"
+              placeholder="Neved"
+              autoComplete="name"
+              maxLength={100}
+              required
+            />
+            <input
+              name="email"
+              type="email"
+              placeholder="E-mail címed"
+              autoComplete="email"
+              maxLength={254}
+              required
+            />
             <textarea
               name="message"
               placeholder="Röviden a projektedről"
               rows={5}
+              maxLength={5000}
               required
             />
+
+            {/* Honeypot spamvédelem: embernek nem látható. */}
+            <input
+              name="website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              style={{ display: "none" }}
+            />
+
             {status === "error" && (
               <p className="contact-error" role="alert">
                 Az üzenetet most nem sikerült elküldeni. Próbáld újra később.
